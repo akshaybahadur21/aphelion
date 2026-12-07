@@ -19,7 +19,14 @@
 
 ## Results 📊
 
-The image above is a **design mockup**, not a native screenshot. The Watch labels an older reading as **Last seen** and does not present an old charging state as current. A dash means there is no usable reading yet. Widget refresh timing is controlled by watchOS.
+### Fresh reading vs. last seen
+
+<p align="center"><img src="docs/aphelion-reading-states.webp" alt="Two Aphelion Watch mockups at 74 percent: a fresh reading with a cyan fuel gauge and amber charging bolt, and a last-seen reading with a gray fuel gauge, a timestamp, and no charging bolt" width="720"><br><em>Design mockups, not native screenshots. Sample readings shown.</em></p>
+
+- **Fresh:** The iPhone replies with a new reading. The amber bolt appears only when the phone reports that it is charging.
+- **Last seen:** When the phone doesn’t answer, Aphelion keeps the previous percentage, shows how old it is, and removes the bolt. A dash means there is no reading yet.
+
+The Smart Stack widget and face complication show the latest available reading; watchOS controls when they refresh.
 
 The key physical test: open the iPhone companion once, plug the phone in, lock it, leave it in another room, and refresh from the Watch. Then disconnect the phone and confirm the last-seen state is clearly labeled.
 
