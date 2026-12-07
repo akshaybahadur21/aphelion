@@ -1,0 +1,37 @@
+name: Aphelion checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test model, freshness, and cache
+        run: swift test
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          bash scripts/generate-project.sh
+      - name: Build iPhone app and embedded companion
+        run: |
+          set -o pipefail
+          xcodebuild -project Aphelion.xcodeproj -scheme Aphelion -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/AphelionPhone" CODE_SIGNING_ALLOWED=NO build
+          APP="$RUNNER_TEMP/AphelionPhone/Build/Products/Debug-iphonesimulator/Aphelion.app"
+          test -d "$APP/Watch/AphelionWatch.app" || test -d "$APP/PlugIns/AphelionWatch.app"
+      - name: Build watchOS app and verify WidgetKit embedding
+        run: |
+          set -o pipefail
+          xcodebuild -project Aphelion.xcodeproj -scheme AphelionWatch -configuration Debug \
+            -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/AphelionWatch" CODE_SIGNING_ALLOWED=NO build
+          APP="$RUNNER_TEMP/AphelionWatch/Build/Products/Debug-watchsimulator/AphelionWatch.app"
+          test -d "$APP/PlugIns/AphelionWidgets.appex"

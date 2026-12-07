@@ -1,0 +1,76 @@
+import Foundation
+
+enum ChargeState: String, Codable, CaseIterable {
+    case charging, full, unplugged, unknown
+
+    var title: String {
+        switch self {
+        case .charging: return "Charging"
+        case .full: return "Full"
+        case .unplugged: return "Not charging"
+        case .unknown: return "Charge status unknown"
+        }
+    }
+}
+
+struct BatteryReading: Codable, Equatable {
+    let percent: Int
+    let state: ChargeState
+    let measuredAt: Date
+
+    init?(percent: Int, state: ChargeState, measuredAt: Date) {
+        guard (0...100).contains(percent), measuredAt.timeIntervalSince1970.isFinite else { return nil }
+        self.percent = percent
+        self.state = state
+        self.measuredAt = measuredAt
+    }
+
+    init?(level: Double, state: ChargeState, measuredAt: Date) {
+        guard (0...1).contains(level) else { return nil }
+        self.init(percent: Int((level * 100).rounded()), state: state, measuredAt: measuredAt)
+    }
+
+    var payload: [String: Any] {
+        ["battery.percent": percent, "battery.state": state.rawValue,
+         "battery.measuredAt": measuredAt.timeIntervalSince1970]
+    }
+
+    init?(payload: [String: Any]) {
+        guard let percent = payload["battery.percent"] as? Int,
+              let label = payload["battery.state"] as? String,
+              let state = ChargeState(rawValue: label),
+              let seconds = payload["battery.measuredAt"] as? Double else { return nil }
+        self.init(percent: percent, state: state, measuredAt: Date(timeIntervalSince1970: seconds))
+    }
+
+    /// A reply is fresh only if the phone took the reading recently. Widgets never use this to claim live charging.
+    func canShowCurrent(at now: Date) -> Bool {
+        let age = now.timeIntervalSince(measuredAt)
+        return (-5...30).contains(age)
+    }
+
+    func isPlausible(at now: Date) -> Bool {
+        (0...100).contains(percent) && measuredAt.timeIntervalSince1970.isFinite
+            && measuredAt <= now.addingTimeInterval(5)
+    }
+}
+
+enum BatteryCache {
+    static let appGroup = "group.com.akshaybahadur.aphelion"
+    static let key = "aphelion.latest-reading"
+    static let widgetKind = "AphelionBattery"
+    static let requestKey = "request"
+    static let requestValue = "battery.v1"
+
+    static func read(from defaults: UserDefaults, now: Date = .now) -> BatteryReading? {
+        guard let data = defaults.data(forKey: key),
+              let reading = try? JSONDecoder().decode(BatteryReading.self, from: data),
+              reading.isPlausible(at: now) else { return nil }
+        return reading
+    }
+
+    static func write(_ reading: BatteryReading, to defaults: UserDefaults) {
+        guard let data = try? JSONEncoder().encode(reading) else { return }
+        defaults.set(data, forKey: key)
+    }
+}

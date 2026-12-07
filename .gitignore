@@ -1,0 +1,7 @@
+.DS_Store
+.build/
+DerivedData/
+Aphelion.xcodeproj/
+*.generated.plist
+*.generated.entitlements
+xcuserdata/
