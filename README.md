@@ -38,6 +38,17 @@ SwiftUI renders the apps, Watch Connectivity handles requests and snapshots, and
 swift test
 ```
 
+## V2 ideas
+
+### Connected device batteries
+
+Parked until the iPhone complication has been tested on a paired Watch with the phone locked and Aphelion closed.
+
+- Add an optional **Devices** screen for iPhone, Apple Watch, and supported accessories. Keep the watch-face complication iPhone-only.
+- Read the Watch’s own battery via WatchKit. Prototype one Bluetooth accessory that exposes the [standard Battery Service](https://www.bluetooth.com/specifications/specs/battery-service/) before expanding compatibility.
+- Show when each device was last read. Never pass off a cached percentage as a live reading.
+- Leave AirPods (including the charging case) out of scope unless a documented public API can reliably read their battery levels.
+
 ## References 🔱
 
 - [Apple Watch Connectivity](https://developer.apple.com/documentation/watchconnectivity/transferring-data-with-watch-connectivity)
