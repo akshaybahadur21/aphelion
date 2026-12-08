@@ -1,43 +1,45 @@
 import SwiftUI
 import WidgetKit
 
-private struct BatteryEntry: TimelineEntry {
-    let date: Date
-    let reading: BatteryReading?
-}
+extension FuelArcSnapshot: TimelineEntry {}
 
 private struct BatteryProvider: TimelineProvider {
-    func placeholder(in context: Context) -> BatteryEntry {
-        BatteryEntry(date: .now, reading: BatteryReading(percent: 74, state: .unknown, measuredAt: .now.addingTimeInterval(-720)))
+    func placeholder(in context: Context) -> FuelArcSnapshot {
+        let now = Date.now
+        let reading = BatteryReading(percent: 74, state: .unknown, measuredAt: now)
+        return FuelArcSnapshot.timeline(for: reading, refresh: .defaultValue, now: now)[0]
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (BatteryEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : entry())
+    func getSnapshot(in context: Context, completion: @escaping (FuelArcSnapshot) -> Void) {
+        completion(context.isPreview ? placeholder(in: context) : snapshots()[0])
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<BatteryEntry>) -> Void) {
-        completion(Timeline(entries: [entry()], policy: .never))
+    func getTimeline(in context: Context, completion: @escaping (Timeline<FuelArcSnapshot>) -> Void) {
+        let currentTimeline = snapshots()
+        // The future entry ages the same reading visually. It does not start a
+        // new battery check or request that WidgetKit rebuild the timeline.
+        let entries = context.family == .accessoryCircular ? currentTimeline : Array(currentTimeline.prefix(1))
+        completion(Timeline(entries: entries, policy: .never))
     }
 
-    private func entry() -> BatteryEntry {
-        BatteryEntry(date: .now, reading: UserDefaults(suiteName: BatteryCache.appGroup).flatMap { BatteryCache.read(from: $0) })
+    private func snapshots() -> [FuelArcSnapshot] {
+        let now = Date.now
+        let defaults = UserDefaults(suiteName: BatteryCache.appGroup)
+        let reading = defaults.flatMap { BatteryCache.read(from: $0, now: now) }
+        let refresh = WatchFaceRefresh(storedValue: defaults?.string(forKey: WatchFaceRefresh.key))
+        return FuelArcSnapshot.timeline(for: reading, refresh: refresh, now: now)
     }
 }
 
 private struct BatteryWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    let entry: BatteryEntry
+    let entry: FuelArcSnapshot
 
     var body: some View {
         Group {
             if family == .accessoryCircular {
-                VStack(spacing: 1) {
-                    Text(value).font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit()
-                    HStack(spacing: 2) {
-                        Image(systemName: "clock").font(.system(size: 7))
-                        FuelGauge(percent: entry.reading?.percent, isCurrent: false, height: 7).frame(width: 29)
-                    }
-                }
+                CircularFuelArc(value: value, progress: entry.progress,
+                                isLastKnown: entry.age == .lastKnown, deviceSymbol: "iphone")
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("iPhone battery", systemImage: "sparkle").font(.caption2.weight(.semibold))
@@ -67,6 +69,60 @@ private struct BatteryWidgetView: View {
     }
 
     private var value: String { entry.reading.map { "\($0.percent)%" } ?? "—" }
+}
+
+/// Only the glyph is device-specific. The same layout can represent another
+/// device later without changing the ring, percentage, or age treatment.
+private struct CircularFuelArc: View {
+    let value: String
+    let progress: Double?
+    let isLastKnown: Bool
+    let deviceSymbol: String
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            let stroke = StrokeStyle(lineWidth: side * 0.059, lineCap: .round)
+            ZStack {
+                arc(0.75, stroke: stroke)
+                    .foregroundStyle(Color.primary.opacity(0.24))
+                    .padding(side * 0.048)
+                if let progress, progress > 0 {
+                    arc(0.75 * progress, stroke: stroke)
+                        .foregroundStyle(OrbitColor.cyan)
+                        .widgetAccentable()
+                        .padding(side * 0.048)
+                }
+                Text(value)
+                    .font(.system(size: side * 0.40, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.66)
+                    .frame(width: side * 0.79)
+                    .foregroundStyle(Color.primary)
+                    .position(x: side / 2, y: side * 0.44)
+                Image(systemName: deviceSymbol)
+                    .font(.system(size: side * 0.27, weight: .medium))
+                    .foregroundStyle(Color.primary)
+                    .position(x: side / 2, y: side * 0.72)
+                if isLastKnown {
+                    Image(systemName: "clock")
+                        .font(.system(size: side * 0.155, weight: .semibold))
+                        .foregroundStyle(Color.primary.opacity(0.82))
+                        .position(x: side * 0.69, y: side * 0.74)
+                }
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func arc(_ length: Double, stroke: StrokeStyle) -> some View {
+        Circle()
+            .trim(from: 0, to: CGFloat(length))
+            .stroke(style: stroke)
+            .rotationEffect(.degrees(135))
+    }
 }
 
 @main

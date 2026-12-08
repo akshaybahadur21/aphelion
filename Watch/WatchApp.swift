@@ -127,6 +127,12 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    func updateWidgetAgeWindow(_ mode: WatchFaceRefresh) {
+        guard let shared, WatchFaceRefresh(storedValue: shared.string(forKey: WatchFaceRefresh.key)) != mode else { return }
+        shared.set(mode.rawValue, forKey: WatchFaceRefresh.key)
+        WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
+    }
+
     func scheduleWatchFaceRefresh(_ mode: WatchFaceRefresh, afterWake: Bool = false) {
         guard mode != .off else {
             // WatchKit has no cancellation call for this request. A previously
@@ -254,6 +260,7 @@ private struct BatteryScreen: View {
             service.setInteractive(value)
         }
         .onChange(of: watchFaceRefresh, initial: true) { _, mode in
+            service.updateWidgetAgeWindow(mode)
             service.scheduleWatchFaceRefresh(mode)
         }
         .onChange(of: scenePhase) { _, phase in

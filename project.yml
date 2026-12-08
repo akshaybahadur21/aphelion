@@ -70,6 +70,8 @@ targets:
     platform: watchOS
     sources:
       - Widget/BatteryWidget.swift
+      - Sources/AphelionCore/BatteryRefreshPolicy.swift
+      - Sources/AphelionCore/FuelArcSnapshot.swift
       - Design/FuelGauge.swift
       - Sources/AphelionCore/BatteryReading.swift
     info:

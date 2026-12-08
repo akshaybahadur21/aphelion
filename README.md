@@ -19,7 +19,11 @@
 
 ## Results 📊
 
-### Fresh reading vs. last seen
+### Fuel Arc complication
+
+The circular slot shows a large percentage, a charge arc, and a phone glyph. After the preferred watch-face interval (30 minutes if Off), the last percentage stays visible with a small clock badge instead of a filled arc. If no reading is available, the face shows a dash. The complication always shows a stored reading, not live charging status. watchOS controls when it redraws.
+
+### Fresh reading vs. last seen in the Watch app
 
 <p align="center"><img src="docs/aphelion-reading-states.webp" alt="Two Aphelion Watch mockups at 74 percent: a fresh reading with a cyan fuel gauge and amber charging bolt, and a last-seen reading with a gray fuel gauge, a timestamp, and no charging bolt" width="720"><br><em>Design mockups, not native screenshots. Sample readings shown.</em></p>
 
@@ -44,7 +48,7 @@ swift test
 
 Parked until the iPhone complication has been tested on a paired Watch with the phone locked and Aphelion closed.
 
-- Add an optional **Devices** screen for iPhone, Apple Watch, and supported accessories. Keep the watch-face complication iPhone-only.
+- Add an optional **Devices** screen for iPhone, Apple Watch, and supported accessories. The current complication remains iPhone-only; consider separately selectable devices later where readings are reliable. Fuel Arc can swap the device glyph without changing the layout.
 - Read the Watch’s own battery via WatchKit. Prototype one Bluetooth accessory that exposes the [standard Battery Service](https://www.bluetooth.com/specifications/specs/battery-service/) before expanding compatibility.
 - Show when each device was last read. Never pass off a cached percentage as a live reading.
 - Leave AirPods (including the charging case) out of scope unless a documented public API can reliably read their battery levels.
