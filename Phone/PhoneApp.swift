@@ -82,28 +82,116 @@ struct AphelionPhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            VStack(spacing: 15) {
-                Image(systemName: "sparkle").font(.largeTitle).foregroundStyle(.cyan)
-                    .accessibilityHidden(true)
-                Text("Aphelion").font(.largeTitle.bold())
-                Text("iPhone battery on your wrist").foregroundStyle(.secondary)
-                Text(service.reading.map { "\($0.percent)%" } ?? "—")
-                    .font(.system(size: 66, weight: .bold, design: .rounded)).monospacedDigit()
-                    .accessibilityLabel(service.reading.map { "iPhone battery \($0.percent) percent" } ?? "iPhone battery unavailable")
-                Text(service.reading?.state.title ?? "Battery unavailable")
-                Label(service.watchReady ? "Apple Watch paired · Aphelion installed" : "Install Aphelion on your paired Apple Watch",
-                      systemImage: "applewatch")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 10)
-                Text("Open Aphelion on your Watch to check your phone. No account or server needed.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black)
-            .preferredColorScheme(.dark)
+            PhoneBatteryScreen(reading: service.reading, watchReady: service.watchReady)
+                .preferredColorScheme(.dark)
         }
+    }
+}
+
+private struct PhoneBatteryScreen: View {
+    let reading: BatteryReading?
+    let watchReady: Bool
+
+    @ScaledMetric(relativeTo: .largeTitle) private var percentageSize: CGFloat = 76
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 22) {
+                    VStack(spacing: 5) {
+                        Text("Aphelion")
+                            .font(.title.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text("iPhone battery on your wrist")
+                            .font(.subheadline)
+                            .foregroundStyle(EclipseTheme.muted)
+                    }
+                    .multilineTextAlignment(.center)
+
+                    batteryHero
+                    watchPanel
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 22)
+                .frame(maxWidth: 420)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+        }
+        .background {
+            EclipseTheme.night.ignoresSafeArea()
+        }
+    }
+
+    private var batteryHero: some View {
+        VStack(spacing: 7) {
+            Text(reading.map { "\($0.percent)%" } ?? "—")
+                .font(.system(size: percentageSize, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .foregroundStyle(.white)
+                .accessibilityLabel(reading.map { "iPhone battery \($0.percent) percent" } ?? "iPhone battery unavailable")
+
+            if let reading {
+                if reading.state == .charging {
+                    Label("Charging", systemImage: "bolt.fill")
+                        .foregroundStyle(EclipseTheme.lilac)
+                } else {
+                    Text(reading.state.title)
+                        .foregroundStyle(EclipseTheme.muted)
+                }
+
+                Text("Last checked \(reading.measuredAt.formatted(date: .omitted, time: .shortened))")
+                    .font(.caption)
+                    .foregroundStyle(EclipseTheme.muted)
+                    .padding(.top, 4)
+            } else {
+                Text("No battery reading yet")
+                    .foregroundStyle(EclipseTheme.muted)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 34)
+        .frame(maxWidth: .infinity, minHeight: 265)
+        .background {
+            EclipseRim(intensity: 0.92, stars: true)
+        }
+    }
+
+    private var watchPanel: some View {
+        HStack(alignment: .top, spacing: 13) {
+            Image(systemName: "applewatch")
+                .font(.title2.weight(.medium))
+                .foregroundStyle(EclipseTheme.lilac)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Apple Watch")
+                    .font(.headline)
+                Text(watchReady
+                     ? "Paired · Aphelion installed"
+                     : "Pair your Watch and install Aphelion.")
+                    .font(.subheadline)
+                    .foregroundStyle(EclipseTheme.muted)
+                if watchReady {
+                    Text("Open Aphelion on your Watch to check your phone.")
+                        .font(.caption)
+                        .foregroundStyle(EclipseTheme.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: 20).fill(EclipseTheme.panel)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(EclipseTheme.lilac.opacity(0.18), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

@@ -33,6 +33,8 @@ private struct BatteryProvider: TimelineProvider {
 
 private struct BatteryWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
     let entry: FuelArcSnapshot
 
     var body: some View {
@@ -42,23 +44,8 @@ private struct BatteryWidgetView: View {
                                 isLastKnown: entry.age == .lastKnown, showsCharging: entry.showsCharging,
                                 deviceSymbol: "iphone")
             } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("iPhone battery", systemImage: "sparkle").font(.caption2.weight(.semibold))
-                    HStack(spacing: 7) {
-                        Text(value).font(.system(.headline, design: .rounded)).monospacedDigit()
-                        FuelGauge(percent: entry.reading?.percent, isCurrent: false, height: 12)
-                    }
-                    if let reading = entry.reading {
-                        HStack(spacing: 2) {
-                            Text("Last seen ·")
-                            Text(reading.measuredAt, style: .relative)
-                            Text("ago")
-                        }
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.72)
-                    } else {
-                        Text("Open to check").font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
+                EclipseSmartStack(value: value, measuredAt: entry.reading?.measuredAt,
+                                  usesEclipseColors: renderingMode == .fullColor && showsBackground)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -67,10 +54,71 @@ private struct BatteryWidgetView: View {
             return "iPhone battery last seen at \($0.percent) percent, \($0.measuredAt.formatted(date: .abbreviated, time: .shortened)).\(charging)"
         } ?? "iPhone battery unavailable. Open Aphelion to check.")
         .widgetURL(URL(string: "aphelion://refresh"))
-        .containerBackground(for: .widget) { Color.clear }
+        .containerBackground(for: .widget) {
+            if family == .accessoryRectangular && renderingMode == .fullColor {
+                EclipseSmartStackBackdrop()
+            } else {
+                Color.clear
+            }
+        }
     }
 
     private var value: String { entry.reading.map { "\($0.percent)%" } ?? "—" }
+}
+
+private struct EclipseSmartStack: View {
+    let value: String
+    let measuredAt: Date?
+    let usesEclipseColors: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Label("iPhone battery", systemImage: "iphone")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(usesEclipseColors ? EclipseTheme.lilac : Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(value)
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(usesEclipseColors ? Color.white : Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Group {
+                if let measuredAt {
+                    Text("Last seen · \(Text(measuredAt, style: .relative)) ago")
+                } else {
+                    Text("Open to check")
+                }
+            }
+            .font(.caption2)
+            .foregroundStyle(usesEclipseColors ? EclipseTheme.muted : Color.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+private struct EclipseSmartStackBackdrop: View {
+    var body: some View {
+        GeometryReader { geometry in
+            let diameter = geometry.size.height * 1.6
+            LinearGradient(colors: [EclipseTheme.night, EclipseTheme.panel],
+                           startPoint: .leading, endPoint: .trailing)
+            .overlay(alignment: .trailing) {
+                EclipseRim(intensity: 0.62)
+                    .frame(width: diameter, height: diameter)
+                    .offset(x: diameter * 0.18, y: -diameter * 0.18)
+                    .mask {
+                        LinearGradient(colors: [.clear, .white],
+                                       startPoint: .leading, endPoint: .trailing)
+                    }
+            }
+            .clipped()
+        }
+        .accessibilityHidden(true)
+    }
 }
 
 /// Only the glyph is device-specific. The same layout can represent another

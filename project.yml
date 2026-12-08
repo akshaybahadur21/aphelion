@@ -16,6 +16,7 @@ targets:
     platform: iOS
     sources:
       - Phone/PhoneApp.swift
+      - Design/EclipseTheme.swift
       - path: Phone/Assets.xcassets
         buildPhase: resources
       - Sources/AphelionCore/BatteryReading.swift
@@ -41,6 +42,7 @@ targets:
       - path: Watch/Assets.xcassets
         buildPhase: resources
       - Design/FuelGauge.swift
+      - Design/EclipseTheme.swift
       - Sources/AphelionCore/BatteryReading.swift
     info:
       path: Watch/Info.generated.plist
@@ -73,6 +75,7 @@ targets:
       - Sources/AphelionCore/BatteryRefreshPolicy.swift
       - Sources/AphelionCore/FuelArcSnapshot.swift
       - Design/FuelGauge.swift
+      - Design/EclipseTheme.swift
       - Sources/AphelionCore/BatteryReading.swift
     info:
       path: Widget/Info.generated.plist

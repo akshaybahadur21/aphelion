@@ -13,9 +13,9 @@
 
 ## Modules
 
-- **Watch app:** A large percentage, a cyan segmented fuel gauge, and an amber bolt for a confirmed charge. Open the app or tap refresh to request a reading. In **Refresh settings** (gear), pick 15 seconds (default), 30 seconds, or On open only. Foreground polling pauses when the Watch dims or you leave Aphelion.
-- **iPhone companion:** Reads the iPhone battery and shares the most recent snapshot with its paired Watch using Watch Connectivity. No accounts or backend.
-- **Smart Stack and watch face:** A rectangular widget and a circular complication surface the latest available reading. Tap to open the Watch app and request a fresh check. Set a separate preferred watch-face refresh interval: 15, 30 (default), or 60 minutes, or Off. The same cached reading feeds both the watch face and Smart Stack.
+- **Watch app:** A large percentage, a muted Eclipse crescent, a lilac fuel gauge, and a bolt for a confirmed charge. Open the app or tap refresh to request a reading. In **Refresh settings** (gear), pick 15 seconds (default), 30 seconds, or On open only. Foreground polling pauses when the Watch dims or you leave Aphelion.
+- **iPhone companion:** The Eclipse screen shows the battery level, last sample, and paired Watch status. The companion shares battery snapshots with Watch Connectivity. No accounts or backend.
+- **Smart Stack and watch face:** The rectangular Eclipse card shows the latest stored reading and its age. The circular Fuel Arc complication keeps its existing cyan design. Tap to open the Watch app and request a fresh check. Set a separate preferred watch-face refresh interval: 15, 30 (default), or 60 minutes, or Off. The same cached reading feeds both the watch face and Smart Stack.
 
 ## Results 📊
 
@@ -34,7 +34,7 @@ The circular slot gives the percentage and phone icon their own space. A light-b
 
 When watchOS grants a scheduled background refresh, Aphelion tries to request a new reading from the paired iPhone and reloads the complication on success. watchOS decides when background opportunities and redraws happen, and the iPhone must be reachable. If a check can't run or the iPhone can't answer, the snapshot keeps its original time. Set the complication on your active watch face for best results.
 
-The key physical test: open the iPhone companion once, plug the phone in, lock it, leave it in another room, and refresh from the Watch. Then disconnect the phone and confirm the last-seen state is clearly labeled.
+The original cyan-screen mockups above show the reading states, not the current Eclipse styling. The key physical test: plug in and lock the iPhone, request a reading from the Watch, then disconnect it and confirm the last-seen state stays clearly labeled.
 
 ## Implementation 👨‍🔬
 

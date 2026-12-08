@@ -9,9 +9,10 @@ struct FuelGauge: View {
     let percent: Int?
     let isCurrent: Bool
     var height: CGFloat = 23
+    var accent = OrbitColor.cyan
 
     var body: some View {
-        let color = isCurrent ? OrbitColor.cyan : Color.secondary
+        let color = isCurrent ? accent : Color.secondary
         HStack(spacing: 2) {
             GeometryReader { geometry in
                 let width = max(0, geometry.size.width - 6)

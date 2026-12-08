@@ -218,6 +218,7 @@ private struct BatteryScreen: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @AppStorage(InAppRefresh.key) private var inAppRefresh: InAppRefresh = .defaultValue
     @AppStorage(WatchFaceRefresh.key) private var watchFaceRefresh: WatchFaceRefresh = .defaultValue
+    @ScaledMetric(relativeTo: .largeTitle) private var percentageSize: CGFloat = 48
     @State private var showingSettings = false
 
     private var isInteractive: Bool { scenePhase == .active && !isLuminanceReduced }
@@ -228,19 +229,35 @@ private struct BatteryScreen: View {
             let reading = service.reading
             let current = service.hasCurrentReply && (reading?.canShowCurrent(at: time.date) ?? false)
             ScrollView {
-                VStack(spacing: 7) {
-                    Label("iPhone battery", systemImage: "sparkle")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(reading.map { "\($0.percent)%" } ?? "—")
-                        .font(.system(size: 48, weight: .heavy, design: .rounded))
-                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
-                        .foregroundStyle(current ? Color.primary : Color.secondary)
-                        .accessibilityLabel(reading.map { "iPhone battery \($0.percent) percent" } ?? "iPhone battery unavailable")
-                    FuelGauge(percent: reading?.percent, isCurrent: current)
-                        .frame(maxWidth: 120)
-                    status(reading: reading, isCurrent: current)
-                        .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
-                        .frame(minHeight: 25)
+                VStack(spacing: 9) {
+                    VStack(spacing: 4) {
+                        Label("iPhone battery", systemImage: "iphone")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(EclipseTheme.muted)
+                        Text(reading.map { "\($0.percent)%" } ?? "—")
+                            .font(.system(size: percentageSize, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
+                            .foregroundStyle(current ? Color.white : EclipseTheme.muted)
+                            .accessibilityLabel(reading.map { "iPhone battery \($0.percent) percent" } ?? "iPhone battery unavailable")
+                        FuelGauge(percent: reading?.percent, isCurrent: current, height: 11,
+                                  accent: EclipseTheme.lilac)
+                            .frame(maxWidth: 112)
+                        status(reading: reading, isCurrent: current)
+                            .font(.footnote.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .frame(minHeight: 25)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background(alignment: .trailing) {
+                        if !isLuminanceReduced {
+                            EclipseRim(intensity: current ? 0.65 : 0.26)
+                                .frame(width: 130, height: 130)
+                                .offset(x: 26, y: -16)
+                        }
+                    }
+                    .clipped()
                     HStack(spacing: 12) {
                         Button { service.refresh() } label: { actionIcon("arrow.clockwise") }
                             .accessibilityLabel("Refresh iPhone battery")
@@ -252,6 +269,11 @@ private struct BatteryScreen: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 3)
+            }
+            .background {
+                if !isLuminanceReduced {
+                    EclipseTheme.night.ignoresSafeArea()
+                }
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -280,7 +302,8 @@ private struct BatteryScreen: View {
         Image(systemName: symbol)
             .font(.system(size: 17, weight: .semibold))
             .frame(width: 44, height: 44)
-            .background(.white.opacity(0.13), in: Circle())
+            .foregroundStyle(EclipseTheme.lilac)
+            .background(EclipseTheme.panel, in: Circle())
     }
 
     @ViewBuilder
@@ -289,7 +312,7 @@ private struct BatteryScreen: View {
             Text("Checking iPhone…").foregroundStyle(.secondary)
         } else if isCurrent, let reading {
             if reading.state == .charging {
-                Label("Charging", systemImage: "bolt.fill").foregroundStyle(OrbitColor.amber)
+                Label("Charging", systemImage: "bolt.fill").foregroundStyle(EclipseTheme.lilac)
             } else {
                 Text(reading.state.title)
             }
