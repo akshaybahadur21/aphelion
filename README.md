@@ -13,9 +13,9 @@
 
 ## Modules
 
-- **Watch app:** A large percentage, a cyan segmented fuel gauge, and an amber bolt for a confirmed charge. Open the app or tap refresh to request a reading.
+- **Watch app:** A large percentage, a cyan segmented fuel gauge, and an amber bolt for a confirmed charge. Open the app or tap refresh to request a reading. In **Refresh settings** (gear), pick 15 seconds (default), 30 seconds, or On open only. Foreground polling pauses when the Watch dims or you leave Aphelion.
 - **iPhone companion:** Reads the iPhone battery and shares the most recent snapshot with its paired Watch using Watch Connectivity. No accounts or backend.
-- **Smart Stack and watch face:** A rectangular widget and a circular complication surface the latest available reading. Tap to open the Watch app and request a fresh check.
+- **Smart Stack and watch face:** A rectangular widget and a circular complication surface the latest available reading. Tap to open the Watch app and request a fresh check. Set a separate preferred watch-face refresh interval: 15, 30 (default), or 60 minutes, or Off. The same cached reading feeds both the watch face and Smart Stack.
 
 ## Results 📊
 
@@ -26,7 +26,7 @@
 - **Fresh:** The iPhone replies with a new reading. The amber bolt appears only when the phone reports that it is charging.
 - **Last seen:** When the phone doesn’t answer, Aphelion keeps the previous percentage, shows how old it is, and removes the bolt. A dash means there is no reading yet.
 
-The Smart Stack widget and face complication show the latest available reading; watchOS controls when they refresh.
+When watchOS grants a scheduled background refresh, Aphelion tries to request a new reading from the paired iPhone and reloads the complication on success. watchOS decides when background opportunities and redraws happen, and the iPhone must be reachable. If a check can't run or the iPhone can't answer, the snapshot keeps its original time. Set the complication on your active watch face for best results.
 
 The key physical test: open the iPhone companion once, plug the phone in, lock it, leave it in another room, and refresh from the Watch. Then disconnect the phone and confirm the last-seen state is clearly labeled.
 
@@ -41,6 +41,7 @@ swift test
 ## References 🔱
 
 - [Apple Watch Connectivity](https://developer.apple.com/documentation/watchconnectivity/transferring-data-with-watch-connectivity)
+- [Apple Watch background refresh tasks](https://developer.apple.com/documentation/watchkit/wkapplicationrefreshbackgroundtask)
 - [Apple watch complications and accessory widgets](https://developer.apple.com/documentation/widgetkit/creating-accessory-widgets-and-watch-complications)
 
 ###### Made with ❤️ and 🛰️ by Akshay Bahadur and Dotty (a ChatGPT agent)

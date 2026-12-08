@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchConnectivity
+import WatchKit
 import WidgetKit
 
 @MainActor
@@ -20,28 +21,63 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    func refresh() {
-        guard !refreshing else { return }
-        hasCurrentReply = false
-        guard WCSession.isSupported() else { unreachable = true; return }
-        let id = UUID()
+    enum Trigger: Equatable {
+        case openOrManual, foregroundTimer, backgroundTask
+    }
+
+    static let backgroundTaskID = "aphelion.battery-snapshot"
+    private static let scheduledDateKey = "aphelion.preferred-wake"
+    private static let scheduledModeKey = "aphelion.preferred-wake-mode"
+    private var pendingTrigger: Trigger?
+    private var pendingCompletion: (() -> Void)?
+    private var timeout: Task<Void, Never>?
+    private var scheduleToken: UUID?
+    private var requestingMode: WatchFaceRefresh?
+    private(set) var isInteractive = false
+
+    func setInteractive(_ value: Bool) {
+        guard isInteractive != value else { return }
+        isInteractive = value
+        if value { refresh() }
+    }
+
+    func refresh(_ trigger: Trigger = .openOrManual) {
+        guard isInteractive else { return }
+        _ = beginRefresh(id: UUID(), trigger: trigger, completion: nil)
+    }
+
+    private func beginRefresh(id: UUID, trigger: Trigger, completion: (() -> Void)?) -> Bool {
+        guard requestID == nil else { return false }
+        guard WCSession.isSupported() else {
+            hasCurrentReply = false
+            unreachable = true
+            return false
+        }
+
         requestID = id
+        pendingTrigger = trigger
+        pendingCompletion = completion
         refreshing = true
-        unreachable = false
+        timeout = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            self?.finish(id, reading: nil)
+        }
         if WCSession.default.activationState == .activated {
             request(id)
         } else {
             WCSession.default.activate()
         }
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(5))
-            self?.finish(id, reading: nil)
-        }
+        return true
     }
 
     private func request(_ id: UUID) {
         let session = WCSession.default
-        guard session.activationState == .activated, session.isReachable else { finish(id, reading: nil); return }
+        guard requestID == id else { return }
+        guard pendingTrigger == .backgroundTask || isInteractive,
+              session.activationState == .activated, session.isReachable else {
+            finish(id, reading: nil)
+            return
+        }
         session.sendMessage([BatteryCache.requestKey: BatteryCache.requestValue], replyHandler: { [weak self] response in
             let reading = BatteryReading(payload: response)
             Task { @MainActor in self?.finish(id, reading: reading) }
@@ -52,27 +88,103 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
 
     private func finish(_ id: UUID, reading newReading: BatteryReading?) {
         guard requestID == id else { return }
+        let trigger = pendingTrigger
+        let completion = pendingCompletion
         requestID = nil
+        pendingTrigger = nil
+        pendingCompletion = nil
+        timeout?.cancel()
+        timeout = nil
         refreshing = false
+
         if let newReading, newReading.canShowCurrent(at: .now) {
-            receive(newReading)
-            hasCurrentReply = reading == newReading
+            // Frequent in-app checks still save the latest timestamp. Avoid asking
+            // WidgetKit to redraw every 15 seconds when its percentage is unchanged.
+            receive(newReading, reloadUnchanged: trigger != .foregroundTimer)
+            hasCurrentReply = isInteractive && reading == newReading
             unreachable = false
         } else {
+            hasCurrentReply = false
             unreachable = true
         }
+
+        completion?()
     }
 
-    private func receive(_ newReading: BatteryReading) {
+    private func receive(_ newReading: BatteryReading, reloadUnchanged: Bool = true) {
         guard newReading.isPlausible(at: .now), reading != newReading else { return }
         if let reading, reading.measuredAt > newReading.measuredAt { return }
+        let percentChanged = reading?.percent != newReading.percent
         reading = newReading
         // A passive context update is a new snapshot, not proof of a current connection.
         hasCurrentReply = false
         BatteryCache.write(newReading, to: local)
         if let shared {
             BatteryCache.write(newReading, to: shared)
-            WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
+            if reloadUnchanged || percentChanged {
+                WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
+            }
+        }
+    }
+
+    func scheduleWatchFaceRefresh(_ mode: WatchFaceRefresh, afterWake: Bool = false) {
+        guard mode != .off else {
+            // WatchKit has no cancellation call for this request. A previously
+            // queued callback is harmless: it sees Off and exits without sampling.
+            scheduleToken = nil
+            requestingMode = nil
+            local.removeObject(forKey: Self.scheduledDateKey)
+            local.removeObject(forKey: Self.scheduledModeKey)
+            return
+        }
+        if mode == requestingMode && !afterWake { return }
+        let storedMode = local.string(forKey: Self.scheduledModeKey)
+            .flatMap(WatchFaceRefresh.init(rawValue:))
+        let pending = afterWake || requestingMode != nil
+            ? nil : local.object(forKey: Self.scheduledDateKey) as? Date
+        guard let next = mode.preferredDate(now: .now, pending: pending, pendingMode: storedMode) else { return }
+
+        let token = UUID()
+        scheduleToken = token
+        requestingMode = mode
+        WKApplication.shared().scheduleBackgroundRefresh(
+            withPreferredDate: next,
+            userInfo: Self.backgroundTaskID as NSString
+        ) { [weak self] error in
+            let scheduled = error == nil
+            Task { @MainActor in
+                guard let self, self.scheduleToken == token else { return }
+                self.requestingMode = nil
+                self.scheduleToken = nil
+                if scheduled {
+                    self.local.set(next, forKey: Self.scheduledDateKey)
+                    self.local.set(mode.rawValue, forKey: Self.scheduledModeKey)
+                } else {
+                    self.local.removeObject(forKey: Self.scheduledDateKey)
+                    self.local.removeObject(forKey: Self.scheduledModeKey)
+                }
+            }
+        }
+    }
+
+    func runWatchFaceRefresh() async {
+        let mode = WatchFaceRefresh(storedValue: local.string(forKey: WatchFaceRefresh.key))
+        guard mode != .off, !Task.isCancelled else { return }
+        scheduleWatchFaceRefresh(mode, afterWake: true)
+        let id = UUID()
+        // Hold the SwiftUI background task until the reply, failure, timeout,
+        // or cancellation. An unavailable phone never produces a newer timestamp.
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                guard !Task.isCancelled, beginRefresh(id: id, trigger: .backgroundTask, completion: {
+                    continuation.resume()
+                }) else {
+                    continuation.resume()
+                    return
+                }
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor in self?.finish(id, reading: nil) }
         }
     }
 
@@ -95,6 +207,14 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
 
 private struct BatteryScreen: View {
     @ObservedObject var service: WatchBatteryService
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    @AppStorage(InAppRefresh.key) private var inAppRefresh: InAppRefresh = .defaultValue
+    @AppStorage(WatchFaceRefresh.key) private var watchFaceRefresh: WatchFaceRefresh = .defaultValue
+    @State private var showingSettings = false
+
+    private var isInteractive: Bool { scenePhase == .active && !isLuminanceReduced }
+    private var activeInterval: InAppRefresh? { isInteractive ? inAppRefresh : nil }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { time in
@@ -114,25 +234,50 @@ private struct BatteryScreen: View {
                     status(reading: reading, isCurrent: current)
                         .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                         .frame(minHeight: 25)
-                    Button(action: service.refresh) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 17, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.13), in: Circle())
+                    HStack(spacing: 12) {
+                        Button { service.refresh() } label: { actionIcon("arrow.clockwise") }
+                            .accessibilityLabel("Refresh iPhone battery")
+                            .disabled(service.refreshing)
+                        Button { showingSettings = true } label: { actionIcon("gearshape") }
+                            .accessibilityLabel("Refresh settings")
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Refresh iPhone battery")
-                    .disabled(service.refreshing)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 3)
             }
         }
+        .sheet(isPresented: $showingSettings) {
+            RefreshSettings(inApp: $inAppRefresh, watchFace: $watchFaceRefresh)
+        }
+        .onChange(of: isInteractive, initial: true) { _, value in
+            service.setInteractive(value)
+        }
+        .onChange(of: watchFaceRefresh, initial: true) { _, mode in
+            service.scheduleWatchFaceRefresh(mode)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { service.scheduleWatchFaceRefresh(watchFaceRefresh) }
+        }
+        .task(id: activeInterval) {
+            guard let interval = activeInterval else { return }
+            await interval.poll(isInteractive: { service.isInteractive }) {
+                service.refresh(.foregroundTimer)
+            }
+        }
+        .onOpenURL { _ in service.refresh() }
+    }
+
+    private func actionIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .semibold))
+            .frame(width: 44, height: 44)
+            .background(.white.opacity(0.13), in: Circle())
     }
 
     @ViewBuilder
     private func status(reading: BatteryReading?, isCurrent: Bool) -> some View {
-        if service.refreshing {
+        if service.refreshing && !isCurrent {
             Text("Checking iPhone…").foregroundStyle(.secondary)
         } else if isCurrent, let reading {
             if reading.state == .charging {
@@ -154,19 +299,54 @@ private struct BatteryScreen: View {
     }
 }
 
+private struct RefreshSettings: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var inApp: InAppRefresh
+    @Binding var watchFace: WatchFaceRefresh
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("While open", selection: $inApp) {
+                        ForEach(InAppRefresh.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                } footer: {
+                    Text("Always checks on open. Pauses when the screen dims or you leave the app.")
+                }
+                Section {
+                    Picker("Watch face", selection: $watchFace) {
+                        ForEach(WatchFaceRefresh.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                } footer: {
+                    Text("Preferred interval. watchOS can delay or skip checks. Add Aphelion to your active face for best results.")
+                }
+            }
+            .navigationTitle("Refresh")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
 @main @MainActor
 struct AphelionWatchApp: App {
-    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var service = WatchBatteryService()
 
     var body: some Scene {
         WindowGroup {
             BatteryScreen(service: service)
                 .preferredColorScheme(.dark)
-                .onChange(of: scenePhase, initial: true) { _, phase in
-                    if phase == .active { service.refresh() }
-                }
-                .onOpenURL { _ in service.refresh() }
+        }
+        .backgroundTask(.appRefresh(WatchBatteryService.backgroundTaskID)) {
+            await service.runWatchFaceRefresh()
         }
     }
 }

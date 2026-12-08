@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "2"
+    CURRENT_PROJECT_VERSION: "3"
 targets:
   Aphelion:
     type: application
@@ -37,6 +37,7 @@ targets:
     platform: watchOS
     sources:
       - Watch/WatchApp.swift
+      - Sources/AphelionCore/BatteryRefreshPolicy.swift
       - path: Watch/Assets.xcassets
         buildPhase: resources
       - Design/FuelGauge.swift

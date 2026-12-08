@@ -16,11 +16,17 @@
 
 When pulling an update that adds Xcode resources, such as the Fuel Orbit icon, run `bash scripts/generate-project.sh` again before rebuilding. Re-select your signing team if needed. Verify the icon in the iPhone Home Screen and Apple Watch app list after installing the new build.
 
+## Battery refresh settings
+
+On the Watch, open Aphelion and tap the gear. **While open** can check every 15 seconds, every 30 seconds, or only when you open the app. The refresh button still works in all modes. **Watch face** requests a separate background check every 15, 30, or 60 minutes, or Off. The watch-face value is a preference, not a deadline: watchOS controls background execution and WidgetKit redraws. Keep the complication on your active face; it shows the last successful iPhone reading when a new check is unavailable. No extra signing or background capability is required beyond the existing Watch App Group.
+
 ## First paired-device check
 
 - Plug in the phone, lock it, leave it in another room within range, then open Aphelion on the Watch. Compare its number and **Charging** status with the phone. Repeat after unplugging, at full charge, and with a powered-off or out-of-range phone.
 - Unreachable with a previous sample should show **Last seen** and its age, never an old lightning bolt. With no sample yet it shows a dash rather than zero.
-- Add the Watch widget, tap it, and check that the app then requests a reading. Watch widgets get system-scheduled updates and are always labeled as cached. Neither widget directly wakes the iPhone or displays a live charging indicator.
+- With Aphelion visible, leave the Watch raised and plug or unplug the paired iPhone. Test the 15-second and 30-second in-app settings without tapping refresh. Switch to On open only, repeat, then reopen Aphelion or tap refresh. Turning the wrist down or leaving Aphelion must stop its foreground timer.
+- Add iPhone Battery to the active watch face, set Watch face to 15 minutes, and leave Aphelion so watchOS can grant a background check. Leave the paired iPhone within range and compare the number or the reading time before and after a background opportunity. Do not treat a missed 15-minute mark as a bug; watchOS may delay or skip the opportunity. Repeat with the phone disconnected and verify that the old timestamp remains. Off stops scheduled reads (passive updates and opening the app can still refresh the cache).
+- Add the Watch widget, tap it, and check that the app then requests a reading. The widget and complication both use the shared cache; neither runs its own timer or displays a live charging indicator.
 - Simulator builds and Swift tests do not validate a real battery, charging state, locked-device behavior, or Watch Connectivity transport. The native device tests above are still required.
 
 Apple references: [Device setup](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices) · [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) · [Watch Connectivity](https://developer.apple.com/documentation/watchconnectivity/transferring-data-with-watch-connectivity).
