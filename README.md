@@ -1,7 +1,7 @@
 <div align="center">
   <h1>Aphelion 🛰️</h1>
   <p><strong>iPhone battery on your wrist.</strong></p>
-  <p><img src="docs/aphelion-watch.webp" alt="Aphelion design mockups: a watch app showing a charging iPhone at 74%, a compact watch-face complication, and a Smart Stack card showing a last-seen reading" width="820"></p>
+  <p><img src="docs/aphelion-eclipse-apps.png" alt="Eclipse design previews: the iPhone companion with a violet crescent, and the Apple Watch app with a fresh charging reading and an older last-seen reading" width="880"><br><em>Design previews, not native screenshots.</em></p>
   <p><a href="setup.md">Mac &amp; Watch Setup</a> · <a href="#modules">Modules</a> · <a href="#results-">Results</a></p>
 </div>
 
@@ -19,6 +19,12 @@
 
 ## Results 📊
 
+### Eclipse Smart Stack
+
+<p align="center"><img src="docs/aphelion-eclipse-smart-stack.png" alt="Eclipse Smart Stack design previews: one card shows 80 percent and the last-seen time, and the other shows a dash when there is no saved reading" width="780"><br><em>Design previews with sample data, not native screenshots.</em></p>
+
+The crescent stays on the right. The percentage and last-seen time stay on the left, and tapping the card opens Aphelion to request a new reading.
+
 ### Fuel Arc complication
 
 <p align="center"><img src="docs/aphelion-charging-preview.png" alt="Fuel Arc watch-face design: the percentage has space above the phone icon, with a light-blue bolt beside the phone when charging" width="780"><br><em>Design mockup, not a native screenshot.</em></p>
@@ -27,14 +33,12 @@ The circular slot gives the percentage and phone icon their own space. A light-b
 
 ### Fresh reading vs. last seen in the Watch app
 
-<p align="center"><img src="docs/aphelion-reading-states.webp" alt="Two Aphelion Watch mockups at 74 percent: a fresh reading with a cyan fuel gauge and amber charging bolt, and a last-seen reading with a gray fuel gauge, a timestamp, and no charging bolt" width="720"><br><em>Design mockups, not native screenshots. Sample readings shown.</em></p>
-
-- **Fresh:** The iPhone replies with a new reading. The amber bolt appears only when the phone reports that it is charging.
+- **Fresh:** The iPhone replies with a new reading. The lilac bolt appears only when the phone reports that it is charging.
 - **Last seen:** When the phone doesn’t answer, Aphelion keeps the previous percentage, shows how old it is, and removes the bolt. A dash means there is no reading yet.
 
 When watchOS grants a scheduled background refresh, Aphelion tries to request a new reading from the paired iPhone and reloads the complication on success. watchOS decides when background opportunities and redraws happen, and the iPhone must be reachable. If a check can't run or the iPhone can't answer, the snapshot keeps its original time. Set the complication on your active watch face for best results.
 
-The original cyan-screen mockups above show the reading states, not the current Eclipse styling. The key physical test: plug in and lock the iPhone, request a reading from the Watch, then disconnect it and confirm the last-seen state stays clearly labeled.
+The key physical test: plug in and lock the iPhone, request a reading from the Watch, then disconnect it and confirm the last-seen state stays clearly labeled.
 
 ## Implementation 👨‍🔬
 
