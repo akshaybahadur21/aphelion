@@ -9,13 +9,15 @@ settings:
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   Aphelion:
     type: application
     platform: iOS
     sources:
       - Phone/PhoneApp.swift
+      - path: Phone/Assets.xcassets
+        buildPhase: resources
       - Sources/AphelionCore/BatteryReading.swift
     info:
       path: Phone/Info.generated.plist
@@ -25,6 +27,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.akshaybahadur.aphelion
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - target: AphelionWatch
@@ -34,6 +37,8 @@ targets:
     platform: watchOS
     sources:
       - Watch/WatchApp.swift
+      - path: Watch/Assets.xcassets
+        buildPhase: resources
       - Design/FuelGauge.swift
       - Sources/AphelionCore/BatteryReading.swift
     info:
@@ -41,6 +46,7 @@ targets:
       properties:
         CFBundleDisplayName: Aphelion
         WKApplication: true
+        CFBundleIconName: $(ASSETCATALOG_COMPILER_APPICON_NAME)
         WKCompanionAppBundleIdentifier: com.akshaybahadur.aphelion
         WKRunsIndependentlyOfCompanionApp: false
         CFBundleURLTypes:
@@ -53,6 +59,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.akshaybahadur.aphelion.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "4"
     dependencies:
       - target: AphelionWidgets

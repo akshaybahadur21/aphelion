@@ -14,6 +14,8 @@
 4. Connect and trust your iPhone and wait for Xcode to recognize the pair. Enable **Settings → Privacy & Security → Developer Mode** on the iPhone and Watch; restart and confirm when prompted. Select **Aphelion** and the physical iPhone in Xcode and run. Install the companion through the iPhone Watch app if it is not installed automatically. Open Aphelion once on the iPhone, then open it on the Watch.
 5. Edit a watch face and choose **Aphelion → iPhone Battery** for a compatible circular slot, or add the rectangular widget to Smart Stack. Both display a cached reading and open the Watch app to request a new sample.
 
+When pulling an update that adds Xcode resources, such as the Fuel Orbit icon, run `bash scripts/generate-project.sh` again before rebuilding. Re-select your signing team if needed. Verify the icon in the iPhone Home Screen and Apple Watch app list after installing the new build.
+
 ## First paired-device check
 
 - Plug in the phone, lock it, leave it in another room within range, then open Aphelion on the Watch. Compare its number and **Charging** status with the phone. Repeat after unplugging, at full charge, and with a powered-off or out-of-range phone.
