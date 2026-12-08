@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Aphelion Eclipse launcher icon</title>
+  <defs>
+    <radialGradient id="space" cx="34%" cy="18%" r="83%"><stop stop-color="#1B142C"/><stop offset="1" stop-color="#090713"/></radialGradient>
+    <linearGradient id="orbit" x1="17%" y1="90%" x2="82%" y2="8%"><stop stop-color="#9475D5"/><stop offset="1" stop-color="#C7B0FF"/></linearGradient>
+    <linearGradient id="case" x2="0%" y2="100%"><stop stop-color="#E3D6FF"/><stop offset="1" stop-color="#C7B0FF"/></linearGradient>
+    <linearGradient id="fuel" x2="0%" y2="100%"><stop stop-color="#D6C4FF"/><stop offset="1" stop-color="#B597FA"/></linearGradient>
+  </defs>
+  <path fill="url(#space)" d="M0 0h256v256H0z"/>
+  <ellipse cx="126" cy="132" rx="96" ry="48" transform="rotate(-27 126 132)" fill="none" stroke="url(#orbit)" stroke-width="4.6" opacity=".74"/>
+  <rect x="180" y="118" width="20" height="28" rx="5.5" fill="#C7B0FF"/>
+  <rect x="68" y="107" width="118" height="50" rx="13" fill="#110D1E" stroke="url(#case)" stroke-width="8"/>
+  <g fill="url(#fuel)">
+    <rect x="81" y="119" width="16" height="26" rx="4"/>
+    <rect x="104" y="119" width="16" height="26" rx="4"/>
+    <rect x="127" y="119" width="16" height="26" rx="4"/>
+  </g>
+  <rect x="150" y="119" width="16" height="26" rx="4" fill="#4A396F"/>
+  <circle cx="136" cy="76" r="8.3" fill="#1B142C"/>
+  <circle cx="136" cy="76" r="5.9" fill="#E3D6FF"/>
+</svg>

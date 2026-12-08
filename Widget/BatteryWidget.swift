@@ -124,6 +124,8 @@ private struct EclipseSmartStackBackdrop: View {
 /// Only the glyph is device-specific. The same layout can represent another
 /// device later without changing the ring, percentage, or age treatment.
 private struct CircularFuelArc: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
     let value: String
     let progress: Double?
     let isLastKnown: Bool
@@ -134,13 +136,14 @@ private struct CircularFuelArc: View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
             let stroke = StrokeStyle(lineWidth: side * 0.059, lineCap: .round)
+            let isFullColor = renderingMode == .fullColor
             ZStack {
                 arc(0.75, stroke: stroke)
-                    .foregroundStyle(Color.primary.opacity(0.24))
+                    .foregroundStyle(isFullColor ? EclipseTheme.track.opacity(0.65) : Color.primary.opacity(0.24))
                     .padding(side * 0.048)
                 if let progress, progress > 0 {
                     arc(0.75 * progress, stroke: stroke)
-                        .foregroundStyle(OrbitColor.cyan)
+                        .foregroundStyle(EclipseTheme.lilac)
                         .widgetAccentable()
                         .padding(side * 0.048)
                 }
@@ -150,16 +153,16 @@ private struct CircularFuelArc: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.66)
                     .frame(width: side * 0.79)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(isFullColor ? Color.white : Color.primary)
                     .position(x: side / 2, y: side * 0.415)
                 Image(systemName: deviceSymbol)
                     .font(.system(size: side * 0.27, weight: .medium))
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(isFullColor ? EclipseTheme.muted : Color.primary)
                     .position(x: side / 2, y: side * 0.735)
                 if showsCharging {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: side * 0.18, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.55, green: 0.83, blue: 1.0))
+                        .foregroundStyle(EclipseTheme.charging)
                         .widgetAccentable()
                         .position(x: side * 0.68, y: side * 0.735)
                 } else if isLastKnown {

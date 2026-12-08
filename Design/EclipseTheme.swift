@@ -1,10 +1,20 @@
 import SwiftUI
 
 enum EclipseTheme {
-    static let night = Color(red: 0.037, green: 0.028, blue: 0.075)
-    static let panel = Color(red: 0.106, green: 0.077, blue: 0.174)
-    static let lilac = Color(red: 0.78, green: 0.69, blue: 1.0)
-    static let muted = Color(red: 0.72, green: 0.68, blue: 0.84)
+    static let night = srgb(0x090713)
+    static let panel = srgb(0x1B142C)
+    static let lilac = srgb(0xC7B0FF)
+    static let charging = srgb(0xE3D6FF)
+    static let muted = srgb(0xB8ADD6)
+    static let track = srgb(0x514170)
+
+    private static func srgb(_ hex: UInt32) -> Color {
+        Color(.sRGB,
+              red: Double((hex >> 16) & 0xFF) / 255,
+              green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255,
+              opacity: 1)
+    }
 }
 
 /// A static, size-independent crescent. It's decoration, not a charge gauge

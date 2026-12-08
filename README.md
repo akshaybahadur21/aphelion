@@ -1,7 +1,8 @@
 <div align="center">
+  <img src="Design/aphelion-app-icon.svg" alt="Aphelion launcher icon, a lilac battery circled by a satellite orbit" width="84">
   <h1>Aphelion 🛰️</h1>
   <p><strong>iPhone battery on your wrist.</strong></p>
-  <p><img src="docs/aphelion-eclipse-apps.png" alt="Eclipse design previews: the iPhone companion with a violet crescent, and the Apple Watch app with a fresh charging reading and an older last-seen reading" width="880"><br><em>Design previews, not native screenshots.</em></p>
+  <p><img src="docs/aphelion-eclipse-apps.svg" alt="Eclipse design previews: the iPhone companion with a violet crescent, and the Apple Watch app with a fresh charging reading and an older last-seen reading" width="880"><br><em>Design previews, not native screenshots.</em></p>
   <p><a href="setup.md">Mac &amp; Watch Setup</a> · <a href="#modules">Modules</a> · <a href="#results-">Results</a></p>
 </div>
 
@@ -15,25 +16,25 @@
 
 - **Watch app:** A large percentage, a muted Eclipse crescent, a lilac fuel gauge, and a bolt for a confirmed charge. Open the app or tap refresh to request a reading. In **Refresh settings** (gear), pick 15 seconds (default), 30 seconds, or On open only. Foreground polling pauses when the Watch dims or you leave Aphelion.
 - **iPhone companion:** The Eclipse screen shows the battery level, last sample, and paired Watch status. The companion shares battery snapshots with Watch Connectivity. No accounts or backend.
-- **Smart Stack and watch face:** The rectangular Eclipse card shows the latest stored reading and its age. The circular Fuel Arc complication keeps its existing cyan design. Tap to open the Watch app and request a fresh check. Set a separate preferred watch-face refresh interval: 15, 30 (default), or 60 minutes, or Off. The same cached reading feeds both the watch face and Smart Stack.
+- **Smart Stack and watch face:** The rectangular Eclipse card shows the latest stored reading and its age. The circular Fuel Arc uses the same lilac accent in full color, while tinted faces can use the watch face’s color. Tap to open the Watch app and request a fresh check. Set a separate preferred watch-face refresh interval: 15, 30 (default), or 60 minutes, or Off. The same cached reading feeds both the watch face and Smart Stack.
 
 ## Results 📊
 
 ### Eclipse Smart Stack
 
-<p align="center"><img src="docs/aphelion-eclipse-smart-stack.png" alt="Eclipse Smart Stack design previews: one card shows 80 percent and the last-seen time, and the other shows a dash when there is no saved reading" width="780"><br><em>Design previews with sample data, not native screenshots.</em></p>
+<p align="center"><img src="docs/aphelion-eclipse-smart-stack.svg" alt="Eclipse Smart Stack design previews: one card shows a 74 percent reading from two minutes ago, and the other shows a dash when there is no saved reading" width="780"><br><em>Design previews with sample data, not native screenshots.</em></p>
 
 The crescent stays on the right. The percentage and last-seen time stay on the left, and tapping the card opens Aphelion to request a new reading.
 
 ### Fuel Arc complication
 
-<p align="center"><img src="docs/aphelion-charging-preview.png" alt="Fuel Arc watch-face design: the percentage has space above the phone icon, with a light-blue bolt beside the phone when charging" width="780"><br><em>Design mockup, not a native screenshot.</em></p>
+<p align="center"><img src="docs/aphelion-charging-preview.svg" alt="Fuel Arc watch-face design: a lilac arc and small lavender bolt indicate a fresh charging snapshot, while the last-known reading shows a clock" width="780"><br><em>Design mockup, not a native screenshot.</em></p>
 
-The circular slot gives the percentage and phone icon their own space. A light-blue bolt appears beside the phone if an iPhone snapshot less than five minutes old reports charging. The bolt ages out separately from the percentage and does not trigger another battery check. After the preferred watch-face interval (30 minutes if Off), the last percentage stays visible with a clock badge instead of a filled arc. With no reading, the face shows a dash. watchOS controls when it redraws; the complication is a snapshot, not a live charging monitor.
+The circular slot gives the percentage and phone icon their own space. A pale-lavender bolt appears beside the phone if an iPhone snapshot less than five minutes old reports charging. The bolt ages out separately from the percentage and does not trigger another battery check. After the preferred watch-face interval (30 minutes if Off), the last percentage stays visible with a clock badge instead of a filled arc. With no reading, the face shows a dash. watchOS controls when it redraws; the complication is a snapshot, not a live charging monitor.
 
 ### Fresh reading vs. last seen in the Watch app
 
-- **Fresh:** The iPhone replies with a new reading. The lilac bolt appears only when the phone reports that it is charging.
+- **Fresh:** The iPhone replies with a new reading. The pale-lavender bolt appears only when the phone reports that it is charging.
 - **Last seen:** When the phone doesn’t answer, Aphelion keeps the previous percentage, shows how old it is, and removes the bolt. A dash means there is no reading yet.
 
 When watchOS grants a scheduled background refresh, Aphelion tries to request a new reading from the paired iPhone and reloads the complication on success. watchOS decides when background opportunities and redraws happen, and the iPhone must be reachable. If a check can't run or the iPhone can't answer, the snapshot keeps its original time. Set the complication on your active watch face for best results.
@@ -42,7 +43,7 @@ The key physical test: plug in and lock the iPhone, request a reading from the W
 
 ## Implementation 👨‍🔬
 
-SwiftUI renders the apps, Watch Connectivity handles requests and snapshots, and WidgetKit renders Smart Stack and watch-face views. A small Swift package tests battery readings and freshness independently of Apple hardware.
+SwiftUI renders the apps, Watch Connectivity handles requests and snapshots, and WidgetKit renders Smart Stack and watch-face views. Eclipse uses one shared palette: midnight `#090713`, panel `#1B142C`, lilac `#C7B0FF`, and a pale-lavender charging bolt `#E3D6FF`. A small Swift package tests battery readings and freshness independently of Apple hardware.
 
 ```sh
 swift test

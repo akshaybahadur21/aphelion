@@ -1,15 +1,10 @@
 import SwiftUI
 
-enum OrbitColor {
-    static let cyan = Color(red: 0.20, green: 0.89, blue: 0.99)
-    static let amber = Color(red: 1, green: 0.78, blue: 0.30)
-}
-
 struct FuelGauge: View {
     let percent: Int?
     let isCurrent: Bool
     var height: CGFloat = 23
-    var accent = OrbitColor.cyan
+    var accent = EclipseTheme.lilac
 
     var body: some View {
         let color = isCurrent ? accent : Color.secondary

@@ -83,6 +83,7 @@ struct AphelionPhoneApp: App {
     var body: some Scene {
         WindowGroup {
             PhoneBatteryScreen(reading: service.reading, watchReady: service.watchReady)
+                .tint(EclipseTheme.lilac)
                 .preferredColorScheme(.dark)
         }
     }
@@ -135,7 +136,7 @@ private struct PhoneBatteryScreen: View {
             if let reading {
                 if reading.state == .charging {
                     Label("Charging", systemImage: "bolt.fill")
-                        .foregroundStyle(EclipseTheme.lilac)
+                        .foregroundStyle(EclipseTheme.charging)
                 } else {
                     Text(reading.state.title)
                         .foregroundStyle(EclipseTheme.muted)

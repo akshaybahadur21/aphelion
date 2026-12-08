@@ -312,7 +312,7 @@ private struct BatteryScreen: View {
             Text("Checking iPhone…").foregroundStyle(.secondary)
         } else if isCurrent, let reading {
             if reading.state == .charging {
-                Label("Charging", systemImage: "bolt.fill").foregroundStyle(EclipseTheme.lilac)
+                Label("Charging", systemImage: "bolt.fill").foregroundStyle(EclipseTheme.charging)
             } else {
                 Text(reading.state.title)
             }
@@ -374,6 +374,7 @@ struct AphelionWatchApp: App {
     var body: some Scene {
         WindowGroup {
             BatteryScreen(service: service)
+                .tint(EclipseTheme.lilac)
                 .preferredColorScheme(.dark)
         }
         .backgroundTask(.appRefresh(WatchBatteryService.backgroundTaskID)) {
