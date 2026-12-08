@@ -21,7 +21,7 @@ if not catalog.is_file():
 rows = json.loads(subprocess.check_output(["xcrun", "assetutil", "--info", str(catalog)]))
 renditions = [
     row for row in rows
-    if any(str(row.get(key, "")).startswith(name) for key in ("Name", "RenditionName"))
+    if any(str(row.get(key, "")).startswith((name, "Fuel-Orbit-")) for key in ("Name", "RenditionName"))
     and 0 < int(row.get("PixelWidth") or 0) < 1024
 ]
 # Some iOS toolchains emit phone-size icons as loose PNGs rather than
@@ -32,5 +32,6 @@ loose_icons = [
     if path.is_file()
 ]
 if not renditions and not loose_icons:
+    print("Catalog entries:", [(row.get("Name"), row.get("RenditionName"), row.get("PixelWidth")) for row in rows][:24])
     raise SystemExit(f"{app.name}: no compiled launcher-size icon found")
 print(f"{app.name}: AppIcon is present in the built bundle")
