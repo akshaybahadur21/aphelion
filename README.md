@@ -21,7 +21,9 @@
 
 ### Fuel Arc complication
 
-The circular slot shows a large percentage, a charge arc, and a phone glyph. After the preferred watch-face interval (30 minutes if Off), the last percentage stays visible with a small clock badge instead of a filled arc. If no reading is available, the face shows a dash. The complication always shows a stored reading, not live charging status. watchOS controls when it redraws.
+<p align="center"><img src="docs/aphelion-charging-preview.png" alt="Fuel Arc watch-face design: the percentage has space above the phone icon, with a light-blue bolt beside the phone when charging" width="780"><br><em>Design mockup, not a native screenshot.</em></p>
+
+The circular slot gives the percentage and phone icon their own space. A light-blue bolt appears beside the phone if an iPhone snapshot less than five minutes old reports charging. The bolt ages out separately from the percentage and does not trigger another battery check. After the preferred watch-face interval (30 minutes if Off), the last percentage stays visible with a clock badge instead of a filled arc. With no reading, the face shows a dash. watchOS controls when it redraws; the complication is a snapshot, not a live charging monitor.
 
 ### Fresh reading vs. last seen in the Watch app
 

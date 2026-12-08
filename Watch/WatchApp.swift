@@ -114,14 +114,15 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     private func receive(_ newReading: BatteryReading, reloadUnchanged: Bool = true) {
         guard newReading.isPlausible(at: .now), reading != newReading else { return }
         if let reading, reading.measuredAt > newReading.measuredAt { return }
-        let percentChanged = reading?.percent != newReading.percent
+        let faceValueChanged = reading?.percent != newReading.percent
+            || (reading?.state == .charging) != (newReading.state == .charging)
         reading = newReading
         // A passive context update is a new snapshot, not proof of a current connection.
         hasCurrentReply = false
         BatteryCache.write(newReading, to: local)
         if let shared {
             BatteryCache.write(newReading, to: shared)
-            if reloadUnchanged || percentChanged {
+            if reloadUnchanged || faceValueChanged {
                 WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
             }
         }

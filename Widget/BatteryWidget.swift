@@ -39,7 +39,8 @@ private struct BatteryWidgetView: View {
         Group {
             if family == .accessoryCircular {
                 CircularFuelArc(value: value, progress: entry.progress,
-                                isLastKnown: entry.age == .lastKnown, deviceSymbol: "iphone")
+                                isLastKnown: entry.age == .lastKnown, showsCharging: entry.showsCharging,
+                                deviceSymbol: "iphone")
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("iPhone battery", systemImage: "sparkle").font(.caption2.weight(.semibold))
@@ -62,7 +63,8 @@ private struct BatteryWidgetView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.reading.map {
-            "iPhone battery last seen at \($0.percent) percent, \($0.measuredAt.formatted(date: .abbreviated, time: .shortened))."
+            let charging = family == .accessoryCircular && entry.showsCharging ? " Charging when last checked." : ""
+            return "iPhone battery last seen at \($0.percent) percent, \($0.measuredAt.formatted(date: .abbreviated, time: .shortened)).\(charging)"
         } ?? "iPhone battery unavailable. Open Aphelion to check.")
         .widgetURL(URL(string: "aphelion://refresh"))
         .containerBackground(for: .widget) { Color.clear }
@@ -77,6 +79,7 @@ private struct CircularFuelArc: View {
     let value: String
     let progress: Double?
     let isLastKnown: Bool
+    let showsCharging: Bool
     let deviceSymbol: String
 
     var body: some View {
@@ -94,18 +97,24 @@ private struct CircularFuelArc: View {
                         .padding(side * 0.048)
                 }
                 Text(value)
-                    .font(.system(size: side * 0.40, weight: .bold, design: .rounded))
+                    .font(.system(size: side * 0.32, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.66)
                     .frame(width: side * 0.79)
                     .foregroundStyle(Color.primary)
-                    .position(x: side / 2, y: side * 0.44)
+                    .position(x: side / 2, y: side * 0.415)
                 Image(systemName: deviceSymbol)
                     .font(.system(size: side * 0.27, weight: .medium))
                     .foregroundStyle(Color.primary)
-                    .position(x: side / 2, y: side * 0.72)
-                if isLastKnown {
+                    .position(x: side / 2, y: side * 0.735)
+                if showsCharging {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: side * 0.18, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.55, green: 0.83, blue: 1.0))
+                        .widgetAccentable()
+                        .position(x: side * 0.68, y: side * 0.735)
+                } else if isLastKnown {
                     Image(systemName: "clock")
                         .font(.system(size: side * 0.155, weight: .semibold))
                         .foregroundStyle(Color.primary.opacity(0.82))
