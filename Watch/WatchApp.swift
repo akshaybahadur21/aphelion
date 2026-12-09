@@ -251,8 +251,8 @@ private struct BatteryScreen: View {
             let current = service.hasCurrentReply && (reading?.canShowCurrent(at: time.date) ?? false)
             let isCharging = current && reading?.state == .charging
             ScrollView {
-                VStack(spacing: 4) {
-                    VStack(spacing: 4) {
+                VStack(spacing: 2) {
+                    VStack(spacing: 2) {
                         Label("iPhone battery", systemImage: "iphone")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(EclipseTheme.muted)
@@ -263,7 +263,7 @@ private struct BatteryScreen: View {
                             .minimumScaleFactor(0.55)
                             .foregroundStyle(current ? Color.white : EclipseTheme.muted)
                             .accessibilityLabel(reading.map { "iPhone battery \($0.percent) percent" } ?? "iPhone battery unavailable")
-                        FuelGauge(percent: reading?.percent, isCurrent: current, height: 17,
+                        FuelGauge(percent: reading?.percent, isCurrent: current, height: 25,
                                   accent: EclipseTheme.lilac)
                             .shadow(color: isCharging && !isLuminanceReduced ? EclipseTheme.charging.opacity(0.22) : .clear,
                                     radius: 3)
