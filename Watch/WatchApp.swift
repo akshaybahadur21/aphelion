@@ -271,14 +271,6 @@ private struct BatteryScreen: View {
                             .frame(minHeight: 25)
                     }
                     .frame(maxWidth: .infinity)
-                    .background(alignment: .trailing) {
-                        if !isLuminanceReduced {
-                            EclipseRim(intensity: current ? 0.65 : 0.26)
-                                .frame(width: 130, height: 130)
-                                .offset(x: 26, y: -16)
-                        }
-                    }
-                    .clipped()
                     HStack(spacing: 12) {
                         Button { service.refresh() } label: { actionIcon("arrow.clockwise") }
                             .accessibilityLabel("Refresh iPhone battery")
@@ -290,6 +282,14 @@ private struct BatteryScreen: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 3)
+            }
+            .background(alignment: .topTrailing) {
+                if !isLuminanceReduced {
+                    EclipseRim(intensity: current ? 0.42 : 0.19)
+                        .frame(width: 120, height: 120)
+                        .padding(.top, 13)
+                        .padding(.trailing, 1)
+                }
             }
             .background {
                 if !isLuminanceReduced {
@@ -338,13 +338,10 @@ private struct BatteryScreen: View {
                 Text(reading.state.title)
             }
         } else if let reading {
-            HStack(spacing: 3) {
-                Text("Last seen ·")
-                Text(reading.measuredAt, style: .relative)
-                Text("ago")
-            }
-            .foregroundStyle(.secondary)
-            .accessibilityElement(children: .combine)
+            let age = reading.measuredAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
+            Text("Last seen · \(age)")
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Last seen \(age)")
         } else {
             Text(service.unreachable ? "iPhone unavailable" : "No reading yet").foregroundStyle(.secondary)
         }
