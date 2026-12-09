@@ -15,6 +15,14 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
 
     override init() {
         super.init()
+        #if DEBUG && targetEnvironment(simulator)
+        if let sample = SimulatorBatterySample.selected {
+            reading = sample.reading()
+            hasCurrentReply = sample.isCurrent
+            unreachable = sample == .empty || sample == .stale
+            return
+        }
+        #endif
         reading = BatteryCache.read(from: shared ?? local) ?? BatteryCache.read(from: local)
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
@@ -42,6 +50,9 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     func refresh(_ trigger: Trigger = .openOrManual) {
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorBatterySample.selected != nil { return }
+        #endif
         guard isInteractive else { return }
         _ = beginRefresh(id: UUID(), trigger: trigger, completion: nil)
     }
@@ -129,12 +140,18 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     func updateWidgetAgeWindow(_ mode: WatchFaceRefresh) {
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorBatterySample.selected != nil { return }
+        #endif
         guard let shared, WatchFaceRefresh(storedValue: shared.string(forKey: WatchFaceRefresh.key)) != mode else { return }
         shared.set(mode.rawValue, forKey: WatchFaceRefresh.key)
         WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
     }
 
     func scheduleWatchFaceRefresh(_ mode: WatchFaceRefresh, afterWake: Bool = false) {
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorBatterySample.selected != nil { return }
+        #endif
         guard mode != .off else {
             // WatchKit has no cancellation call for this request. A previously
             // queued callback is harmless: it sees Off and exits without sampling.
@@ -219,7 +236,11 @@ private struct BatteryScreen: View {
     @AppStorage(InAppRefresh.key) private var inAppRefresh: InAppRefresh = .defaultValue
     @AppStorage(WatchFaceRefresh.key) private var watchFaceRefresh: WatchFaceRefresh = .defaultValue
     @ScaledMetric(relativeTo: .largeTitle) private var percentageSize: CGFloat = 48
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var showingSettings = SimulatorBatterySample.selected == .settings
+    #else
     @State private var showingSettings = false
+    #endif
 
     private var isInteractive: Bool { scenePhase == .active && !isLuminanceReduced }
     private var activeInterval: InAppRefresh? { isInteractive ? inAppRefresh : nil }

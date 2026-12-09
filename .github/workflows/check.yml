@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-arm64
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -39,3 +39,14 @@ jobs:
           APP="$RUNNER_TEMP/AphelionWatch/Build/Products/Debug-watchsimulator/AphelionWatch.app"
           test -d "$APP/PlugIns/AphelionWidgets.appex"
           python3 scripts/verify-app-icon.py "$APP"
+      - name: Launch simulators and capture native UI
+        if: github.ref_name == 'dotty/simulator-ui-review'
+        run: python3 scripts/simulator-ui-review.py "$RUNNER_TEMP" "$RUNNER_TEMP/aphelion-ui"
+      - name: Save simulator screenshots
+        if: always() && github.ref_name == 'dotty/simulator-ui-review'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aphelion-simulator-ui
+          path: ${{ runner.temp }}/aphelion-ui/
+          if-no-files-found: warn
+          retention-days: 14

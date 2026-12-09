@@ -74,3 +74,29 @@ enum BatteryCache {
         defaults.set(data, forKey: key)
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+/// Synthetic samples for visual QA. Not included in device or Release builds.
+enum SimulatorBatterySample: String {
+    case fresh, full, stale, empty, settings
+
+    static var selected: Self? {
+        ProcessInfo.processInfo.environment["APHELION_UI_REVIEW"].flatMap(Self.init(rawValue:))
+    }
+
+    func reading(now: Date = .now) -> BatteryReading? {
+        switch self {
+        case .fresh, .settings:
+            return BatteryReading(percent: 74, state: .charging, measuredAt: now)
+        case .full:
+            return BatteryReading(percent: 100, state: .full, measuredAt: now)
+        case .stale:
+            return BatteryReading(percent: 74, state: .charging, measuredAt: now.addingTimeInterval(-12 * 60))
+        case .empty:
+            return nil
+        }
+    }
+
+    var isCurrent: Bool { self == .fresh || self == .full || self == .settings }
+}
+#endif
