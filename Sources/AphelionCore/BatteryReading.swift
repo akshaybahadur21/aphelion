@@ -55,6 +55,43 @@ struct BatteryReading: Codable, Equatable {
     }
 }
 
+
+extension BatteryReading {
+    /// Both Watch Connectivity channels can deliver the same (or an older) sample.
+    func shouldReplace(_ existing: BatteryReading?, at now: Date) -> Bool {
+        guard isPlausible(at: now) else { return false }
+        return existing.map { measuredAt > $0.measuredAt } ?? true
+    }
+
+    /// Only these fields affect the complication's displayed value.
+    func changesFaceValue(from previous: BatteryReading?) -> Bool {
+        previous?.percent != percent || (previous?.state == .charging) != (state == .charging)
+    }
+}
+
+/// A queued request is permission to take a fresh sample on arrival,
+/// not a sample itself. Ignore requests that sat offline for too long.
+struct BackgroundBatteryRequest {
+    static let value = "battery.background.v1"
+    static let timeKey = "request.issuedAt"
+    static let maximumAge: TimeInterval = 60 * 60
+    let issuedAt: Date
+
+    var payload: [String: Any] {
+        [BatteryCache.requestKey: Self.value, Self.timeKey: issuedAt.timeIntervalSince1970]
+    }
+
+    static func matches(_ payload: [String: Any]) -> Bool {
+        payload[BatteryCache.requestKey] as? String == value
+    }
+
+    static func isCurrent(_ payload: [String: Any], now: Date) -> Bool {
+        guard matches(payload), let issuedAt = payload[timeKey] as? Double, issuedAt.isFinite else { return false }
+        let age = now.timeIntervalSince1970 - issuedAt
+        return (-60...maximumAge).contains(age)
+    }
+}
+
 enum BatteryCache {
     static let appGroup = "group.com.akshaybahadur.aphelion"
     static let key = "aphelion.latest-reading"

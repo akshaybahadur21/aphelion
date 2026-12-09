@@ -35,9 +35,9 @@
 - **Fresh:** The iPhone replies with a new reading. The pale-lavender bolt appears only when the phone reports that it is charging.
 - **Last seen:** When the phone doesn’t answer, Aphelion keeps the previous percentage, shows how old it is, and removes the bolt. A dash means there is no reading yet.
 
-When watchOS grants a scheduled background refresh, Aphelion tries to request a new reading from the paired iPhone and reloads the complication on success. watchOS decides when background opportunities and redraws happen, and the iPhone must be reachable. If a check can't run or the iPhone can't answer, the snapshot keeps its original time. Set the complication on your active watch face for best results.
+When watchOS grants a scheduled background refresh, Aphelion asks the paired iPhone for a new reading. If the phone can't reply immediately, Aphelion queues a single background request. The iPhone samples on delivery and sends the new snapshot back, which can update the complication and Smart Stack while the Watch app is closed. watchOS decides when to run the check, deliver the update, and redraw. The last successful reading keeps its original timestamp until replaced.
 
-The key physical test: plug in and lock the iPhone, request a reading from the Watch, then disconnect it and confirm the last-seen state stays clearly labeled.
+To test without touching the complication, put it on your active face, leave Aphelion, and lock the nearby iPhone. After a background opportunity, look for a newer reading in Smart Stack without tapping the card. See [setup.md](setup.md) for the paired-device check.
 
 ## Implementation 👨‍🔬
 

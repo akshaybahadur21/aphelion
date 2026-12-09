@@ -2,6 +2,7 @@ import SwiftUI
 import WatchConnectivity
 import WatchKit
 import WidgetKit
+import OSLog
 
 @MainActor
 final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
@@ -9,7 +10,11 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     @Published private(set) var hasCurrentReply = false
     @Published private(set) var refreshing = false
     @Published private(set) var unreachable = false
+    static let instance = WatchBatteryService()
+    private static let log = Logger(subsystem: "com.akshaybahadur.aphelion", category: "battery-refresh")
     private var requestID: UUID?
+    private var immediateRequestSent = false
+    private var deferredRequestAt: Date?
     private let local = UserDefaults.standard
     private let shared = UserDefaults(suiteName: BatteryCache.appGroup)
 
@@ -83,12 +88,18 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
 
     private func request(_ id: UUID) {
         let session = WCSession.default
-        guard requestID == id else { return }
-        guard pendingTrigger == .backgroundTask || isInteractive,
-              session.activationState == .activated, session.isReachable else {
+        guard requestID == id, !immediateRequestSent, session.activationState == .activated else { return }
+        guard pendingTrigger == .backgroundTask || isInteractive else {
             finish(id, reading: nil)
             return
         }
+        guard session.isReachable else {
+            // An app-refresh wake doesn't always make live Watch Connectivity
+            // reachable. On open, instead wait briefly for its reachability callback.
+            if pendingTrigger == .backgroundTask { finish(id, reading: nil) }
+            return
+        }
+        immediateRequestSent = true
         session.sendMessage([BatteryCache.requestKey: BatteryCache.requestValue], replyHandler: { [weak self] response in
             let reading = BatteryReading(payload: response)
             Task { @MainActor in self?.finish(id, reading: reading) }
@@ -97,11 +108,12 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         })
     }
 
-    private func finish(_ id: UUID, reading newReading: BatteryReading?) {
+    private func finish(_ id: UUID, reading newReading: BatteryReading?, cancelled: Bool = false) {
         guard requestID == id else { return }
         let trigger = pendingTrigger
         let completion = pendingCompletion
         requestID = nil
+        immediateRequestSent = false
         pendingTrigger = nil
         pendingCompletion = nil
         timeout?.cancel()
@@ -114,19 +126,23 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
             receive(newReading, reloadUnchanged: trigger != .foregroundTimer)
             hasCurrentReply = isInteractive && reading == newReading
             unreachable = false
-        } else {
-            hasCurrentReply = false
-            unreachable = true
+        } else if !cancelled {
+            if trigger == .backgroundTask {
+                Self.log.info("Scheduled live check didn't get a fresh reply")
+                deferredRequestAt = .now
+                enqueueDeferredRequest()
+            } else {
+                hasCurrentReply = false
+                unreachable = true
+            }
         }
 
         completion?()
     }
 
     private func receive(_ newReading: BatteryReading, reloadUnchanged: Bool = true) {
-        guard newReading.isPlausible(at: .now), reading != newReading else { return }
-        if let reading, reading.measuredAt > newReading.measuredAt { return }
-        let faceValueChanged = reading?.percent != newReading.percent
-            || (reading?.state == .charging) != (newReading.state == .charging)
+        guard newReading.shouldReplace(reading, at: .now) else { return }
+        let faceValueChanged = newReading.changesFaceValue(from: reading)
         reading = newReading
         // A passive context update is a new snapshot, not proof of a current connection.
         hasCurrentReply = false
@@ -135,6 +151,46 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
             BatteryCache.write(newReading, to: shared)
             if reloadUnchanged || faceValueChanged {
                 WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
+                Self.log.info("Saved new shared battery snapshot and requested a widget reload")
+            }
+        } else {
+            Self.log.error("Shared Watch App Group unavailable")
+        }
+    }
+
+    private func enqueueDeferredRequest() {
+        guard let date = deferredRequestAt,
+              WatchFaceRefresh(storedValue: local.string(forKey: WatchFaceRefresh.key)) != .off,
+              WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        deferredRequestAt = nil
+        let now = Date.now
+        let request = BackgroundBatteryRequest(issuedAt: date)
+        guard BackgroundBatteryRequest.isCurrent(request.payload, now: now) else { return }
+        #if !targetEnvironment(simulator)
+        // Keep one live request, even if several scheduled checks fire offline.
+        let transfers = session.outstandingUserInfoTransfers.filter { BackgroundBatteryRequest.matches($0.userInfo) }
+        for stale in transfers where !BackgroundBatteryRequest.isCurrent(stale.userInfo, now: now) {
+            stale.cancel()
+        }
+        guard !transfers.contains(where: { BackgroundBatteryRequest.isCurrent($0.userInfo, now: now) }) else { return }
+        session.transferUserInfo(request.payload)
+        Self.log.info("Queued a battery request for background delivery")
+        #endif
+    }
+
+    func receiveBackgroundConnectivity() async {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        if session.activationState != .activated { session.activate() }
+        // The delegate receives user info; wait for activation and pending content
+        // before returning the background task to watchOS. Keep the wait bounded.
+        for _ in 0..<25 {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            if session.activationState == .activated, !session.hasContentPending {
+                if let latest = BatteryReading(payload: session.receivedApplicationContext) { receive(latest) }
+                return
             }
         }
     }
@@ -157,6 +213,15 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
             // queued callback is harmless: it sees Off and exits without sampling.
             scheduleToken = nil
             requestingMode = nil
+            deferredRequestAt = nil
+            #if !targetEnvironment(simulator)
+            if WCSession.isSupported(), WCSession.default.activationState == .activated {
+                for transfer in WCSession.default.outstandingUserInfoTransfers
+                where BackgroundBatteryRequest.matches(transfer.userInfo) {
+                    transfer.cancel()
+                }
+            }
+            #endif
             local.removeObject(forKey: Self.scheduledDateKey)
             local.removeObject(forKey: Self.scheduledModeKey)
             return
@@ -183,7 +248,9 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
                 if scheduled {
                     self.local.set(next, forKey: Self.scheduledDateKey)
                     self.local.set(mode.rawValue, forKey: Self.scheduledModeKey)
+                    Self.log.info("WatchKit accepted the preferred background wake")
                 } else {
+                    Self.log.error("WatchKit rejected the preferred background wake")
                     self.local.removeObject(forKey: Self.scheduledDateKey)
                     self.local.removeObject(forKey: Self.scheduledModeKey)
                 }
@@ -194,6 +261,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     func runWatchFaceRefresh() async {
         let mode = WatchFaceRefresh(storedValue: local.string(forKey: WatchFaceRefresh.key))
         guard mode != .off, !Task.isCancelled else { return }
+        Self.log.info("Scheduled watch-face refresh granted")
         scheduleWatchFaceRefresh(mode, afterWake: true)
         let id = UUID()
         // Hold the SwiftUI background task until the reply, failure, timeout,
@@ -208,7 +276,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
                 }
             }
         } onCancel: { [weak self] in
-            Task { @MainActor in self?.finish(id, reading: nil) }
+            Task { @MainActor in self?.finish(id, reading: nil, cancelled: true) }
         }
     }
 
@@ -220,7 +288,19 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
                 if activationState == .activated { self.request(id) }
                 else { self.finish(id, reading: nil) }
             }
+            if activationState == .activated { self.enqueueDeferredRequest() }
         }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in
+            if let id = self.requestID { self.request(id) }
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard let snapshot = BatteryReading(payload: userInfo) else { return }
+        Task { @MainActor in self.receive(snapshot) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
@@ -388,18 +468,28 @@ private struct RefreshSettings: View {
     }
 }
 
+@MainActor
+private final class WatchLaunchDelegate: NSObject, WKApplicationDelegate {
+    func applicationDidFinishLaunching() {
+        _ = WatchBatteryService.instance
+    }
+}
+
 @main @MainActor
 struct AphelionWatchApp: App {
-    @StateObject private var service = WatchBatteryService()
+    @WKApplicationDelegateAdaptor(WatchLaunchDelegate.self) private var launchDelegate
 
     var body: some Scene {
         WindowGroup {
-            BatteryScreen(service: service)
+            BatteryScreen(service: WatchBatteryService.instance)
                 .tint(EclipseTheme.lilac)
                 .preferredColorScheme(.dark)
         }
         .backgroundTask(.appRefresh(WatchBatteryService.backgroundTaskID)) {
-            await service.runWatchFaceRefresh()
+            await WatchBatteryService.instance.runWatchFaceRefresh()
+        }
+        .backgroundTask(.watchConnectivity) {
+            await WatchBatteryService.instance.receiveBackgroundConnectivity()
         }
     }
 }

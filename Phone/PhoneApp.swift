@@ -6,7 +6,9 @@ import WatchConnectivity
 final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     @Published private(set) var reading: BatteryReading?
     @Published private(set) var watchReady = false
+    static let instance = PhoneBatteryService()
     private var observers: [NSObjectProtocol] = []
+    private var publishedToWatch: BatteryReading?
 
     override init() {
         super.init()
@@ -44,13 +46,27 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         return BatteryReading(level: Double(device.batteryLevel), state: state, measuredAt: .now)
     }
 
-    private func sampleAndPublish() {
+    private func sampleAndPublish(requestedInBackground: Bool = false) {
         reading = sample()
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         watchReady = session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
         guard watchReady, let reading else { return }
-        try? session.updateApplicationContext(reading.payload)
+        let changed = reading.changesFaceValue(from: publishedToWatch)
+        do {
+            try session.updateApplicationContext(reading.payload)
+            publishedToWatch = reading
+        } catch {
+            // The high-priority path can still be attempted if available.
+        }
+        #if !targetEnvironment(simulator)
+        // Use the complication's finite priority budget for visible changes
+        // or a queued reply. Context remains available when the budget is empty.
+        if (changed || requestedInBackground), session.isComplicationEnabled,
+           session.remainingComplicationUserInfoTransfers > 0 {
+            session.transferCurrentComplicationUserInfo(reading.payload)
+        }
+        #endif
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
@@ -62,11 +78,19 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {
-        Task { @MainActor in self.watchReady = false }
+        Task { @MainActor in
+            self.watchReady = false
+            self.publishedToWatch = nil
+        }
     }
 
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard BackgroundBatteryRequest.isCurrent(userInfo, now: .now) else { return }
+        Task { @MainActor in self.sampleAndPublish(requestedInBackground: true) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
@@ -83,16 +107,33 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     }
 }
 
+@MainActor
+private final class PhoneLaunchDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        _ = PhoneBatteryService.instance
+        return true
+    }
+}
+
 @main @MainActor
 struct AphelionPhoneApp: App {
-    @StateObject private var service = PhoneBatteryService()
+    @UIApplicationDelegateAdaptor(PhoneLaunchDelegate.self) private var launchDelegate
 
     var body: some Scene {
         WindowGroup {
-            PhoneBatteryScreen(reading: service.reading, watchReady: service.watchReady)
+            PhoneRoot(service: PhoneBatteryService.instance)
                 .tint(EclipseTheme.lilac)
                 .preferredColorScheme(.dark)
         }
+    }
+}
+
+private struct PhoneRoot: View {
+    @ObservedObject var service: PhoneBatteryService
+
+    var body: some View {
+        PhoneBatteryScreen(reading: service.reading, watchReady: service.watchReady)
     }
 }
 
