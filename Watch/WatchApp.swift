@@ -249,8 +249,9 @@ private struct BatteryScreen: View {
         TimelineView(.periodic(from: .now, by: 5)) { time in
             let reading = service.reading
             let current = service.hasCurrentReply && (reading?.canShowCurrent(at: time.date) ?? false)
+            let isCharging = current && reading?.state == .charging
             ScrollView {
-                VStack(spacing: 9) {
+                VStack(spacing: 4) {
                     VStack(spacing: 4) {
                         Label("iPhone battery", systemImage: "iphone")
                             .font(.footnote.weight(.semibold))
@@ -262,13 +263,15 @@ private struct BatteryScreen: View {
                             .minimumScaleFactor(0.55)
                             .foregroundStyle(current ? Color.white : EclipseTheme.muted)
                             .accessibilityLabel(reading.map { "iPhone battery \($0.percent) percent" } ?? "iPhone battery unavailable")
-                        FuelGauge(percent: reading?.percent, isCurrent: current, height: 11,
+                        FuelGauge(percent: reading?.percent, isCurrent: current, height: 17,
                                   accent: EclipseTheme.lilac)
+                            .shadow(color: isCharging && !isLuminanceReduced ? EclipseTheme.charging.opacity(0.22) : .clear,
+                                    radius: 3)
                             .frame(maxWidth: 112)
                         status(reading: reading, isCurrent: current)
                             .font(.footnote.weight(.semibold))
                             .multilineTextAlignment(.center)
-                            .frame(minHeight: 25)
+                            .frame(minHeight: 21)
                     }
                     .frame(maxWidth: .infinity)
                     HStack(spacing: 12) {
@@ -324,7 +327,7 @@ private struct BatteryScreen: View {
             .font(.system(size: 17, weight: .semibold))
             .frame(width: 44, height: 44)
             .foregroundStyle(EclipseTheme.lilac)
-            .background(EclipseTheme.panel, in: Circle())
+            .contentShape(Rectangle())
     }
 
     @ViewBuilder
