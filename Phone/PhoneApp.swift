@@ -10,6 +10,13 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
 
     override init() {
         super.init()
+        #if DEBUG && targetEnvironment(simulator)
+        if let sample = SimulatorBatterySample.selected {
+            reading = sample.reading()
+            watchReady = sample != .empty
+            return
+        }
+        #endif
         UIDevice.current.isBatteryMonitoringEnabled = true
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
