@@ -137,3 +137,26 @@ enum SimulatorBatterySample: String {
     var isCurrent: Bool { self == .fresh || self == .full || self == .settings }
 }
 #endif
+
+/// A reply to the Watch's scheduled request. If the complication-priority
+/// channel isn't available, use the normal durable transfer queue.
+enum BackgroundBatteryReply {
+    enum Delivery: Equatable { case complication, queued, contextOnly }
+    static let markerKey = "battery.background-reply"
+
+    static func delivery(faceChanged: Bool, requestedInBackground: Bool,
+                         complicationEnabled: Bool, priorityTransfersRemaining: Int) -> Delivery {
+        if (faceChanged || requestedInBackground), complicationEnabled, priorityTransfersRemaining > 0 {
+            return .complication
+        }
+        return requestedInBackground ? .queued : .contextOnly
+    }
+
+    static func queuedPayload(for reading: BatteryReading) -> [String: Any] {
+        reading.payload.merging([markerKey: true]) { first, _ in first }
+    }
+
+    static func matches(_ payload: [String: Any]) -> Bool {
+        payload[markerKey] as? Bool == true && BatteryReading(payload: payload) != nil
+    }
+}

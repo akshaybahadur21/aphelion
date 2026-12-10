@@ -63,3 +63,13 @@ final class BatteryRefreshPolicyTests: XCTestCase {
         })
     }
 }
+
+extension BatteryRefreshPolicyTests {
+    func testWidgetCacheReloadRespectsPreferenceAndOff() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(WatchFaceRefresh.every15Minutes.cacheReloadDate(now: now), now.addingTimeInterval(900))
+        XCTAssertEqual(WatchFaceRefresh.every30Minutes.cacheReloadDate(now: now), now.addingTimeInterval(1_800))
+        XCTAssertEqual(WatchFaceRefresh.every60Minutes.cacheReloadDate(now: now), now.addingTimeInterval(3_600))
+        XCTAssertNil(WatchFaceRefresh.off.cacheReloadDate(now: now))
+    }
+}

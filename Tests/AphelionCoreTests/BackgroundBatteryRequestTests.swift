@@ -42,3 +42,33 @@ final class BackgroundBatteryRequestTests: XCTestCase {
         XCTAssertFalse(same.changesFaceValue(from: initial))
     }
 }
+
+extension BackgroundBatteryRequestTests {
+    func testScheduledReplyUsesDurableQueueWithoutComplicationBudget() {
+        XCTAssertEqual(BackgroundBatteryReply.delivery(faceChanged: false, requestedInBackground: true,
+                                                       complicationEnabled: true, priorityTransfersRemaining: 0), .queued)
+        XCTAssertEqual(BackgroundBatteryReply.delivery(faceChanged: true, requestedInBackground: true,
+                                                       complicationEnabled: false, priorityTransfersRemaining: 4), .queued)
+        XCTAssertEqual(BackgroundBatteryReply.delivery(faceChanged: false, requestedInBackground: true,
+                                                       complicationEnabled: true, priorityTransfersRemaining: 1), .complication)
+    }
+
+    func testPassiveEventsDoNotFillTheFallbackQueue() {
+        XCTAssertEqual(BackgroundBatteryReply.delivery(faceChanged: true, requestedInBackground: false,
+                                                       complicationEnabled: true, priorityTransfersRemaining: 1), .complication)
+        XCTAssertEqual(BackgroundBatteryReply.delivery(faceChanged: true, requestedInBackground: false,
+                                                       complicationEnabled: true, priorityTransfersRemaining: 0), .contextOnly)
+        XCTAssertEqual(BackgroundBatteryReply.delivery(faceChanged: false, requestedInBackground: false,
+                                                       complicationEnabled: true, priorityTransfersRemaining: 1), .contextOnly)
+    }
+
+    func testDurableReplyPreservesBatteryPayloadAndSampleTime() throws {
+        let reading = try XCTUnwrap(BatteryReading(percent: 74, state: .charging, measuredAt: now))
+        let queued = BackgroundBatteryReply.queuedPayload(for: reading)
+        XCTAssertEqual(BatteryReading(payload: queued), reading)
+        XCTAssertTrue(BackgroundBatteryReply.matches(queued))
+        XCTAssertFalse(BackgroundBatteryReply.matches(reading.payload))
+        XCTAssertFalse(BackgroundBatteryReply.matches(BackgroundBatteryRequest(issuedAt: now).payload))
+        XCTAssertFalse(BackgroundBatteryReply.matches([BackgroundBatteryReply.markerKey: true]))
+    }
+}

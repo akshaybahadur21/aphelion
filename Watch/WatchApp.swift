@@ -41,6 +41,8 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     static let backgroundTaskID = "aphelion.battery-snapshot"
     private static let scheduledDateKey = "aphelion.preferred-wake"
     private static let scheduledModeKey = "aphelion.preferred-wake-mode"
+    static let lastBackgroundWakeKey = "aphelion.last-background-wake"
+    static let lastBackgroundSampleKey = "aphelion.last-background-sample"
     private var pendingTrigger: Trigger?
     private var pendingCompletion: (() -> Void)?
     private var timeout: Task<Void, Never>?
@@ -123,7 +125,8 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         if let newReading, newReading.canShowCurrent(at: .now) {
             // Frequent in-app checks still save the latest timestamp. Avoid asking
             // WidgetKit to redraw every 15 seconds when its percentage is unchanged.
-            receive(newReading, reloadUnchanged: trigger != .foregroundTimer)
+            receive(newReading, reloadUnchanged: trigger != .foregroundTimer,
+                    scheduledReply: trigger == .backgroundTask)
             hasCurrentReply = isInteractive && reading == newReading
             unreachable = false
         } else if !cancelled {
@@ -140,7 +143,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         completion?()
     }
 
-    private func receive(_ newReading: BatteryReading, reloadUnchanged: Bool = true) {
+    private func receive(_ newReading: BatteryReading, reloadUnchanged: Bool = true, scheduledReply: Bool = false) {
         guard newReading.shouldReplace(reading, at: .now) else { return }
         let faceValueChanged = newReading.changesFaceValue(from: reading)
         reading = newReading
@@ -149,6 +152,9 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         BatteryCache.write(newReading, to: local)
         if let shared {
             BatteryCache.write(newReading, to: shared)
+            if scheduledReply || WKApplication.shared().applicationState == .background {
+                local.set(newReading.measuredAt.timeIntervalSince1970, forKey: Self.lastBackgroundSampleKey)
+            }
             if reloadUnchanged || faceValueChanged {
                 WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
                 Self.log.info("Saved new shared battery snapshot and requested a widget reload")
@@ -184,13 +190,14 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         if session.activationState != .activated { session.activate() }
-        // The delegate receives user info; wait for activation and pending content
-        // before returning the background task to watchOS. Keep the wait bounded.
+        // User info arrives by delegate. Reconcile context as soon as the
+        // session activates, even if unrelated content is still pending at the
+        // end of this bounded wake. The timestamp check deduplicates both.
         for _ in 0..<25 {
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-            if session.activationState == .activated, !session.hasContentPending {
+            if session.activationState == .activated {
                 if let latest = BatteryReading(payload: session.receivedApplicationContext) { receive(latest) }
-                return
+                if !session.hasContentPending { return }
             }
         }
     }
@@ -261,6 +268,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     func runWatchFaceRefresh() async {
         let mode = WatchFaceRefresh(storedValue: local.string(forKey: WatchFaceRefresh.key))
         guard mode != .off, !Task.isCancelled else { return }
+        local.set(Date.now.timeIntervalSince1970, forKey: Self.lastBackgroundWakeKey)
         Self.log.info("Scheduled watch-face refresh granted")
         scheduleWatchFaceRefresh(mode, afterWake: true)
         let id = UUID()
@@ -431,10 +439,13 @@ private struct BatteryScreen: View {
     }
 }
 
+@MainActor
 private struct RefreshSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var inApp: InAppRefresh
     @Binding var watchFace: WatchFaceRefresh
+    @AppStorage(WatchBatteryService.lastBackgroundWakeKey) private var lastWake: Double = 0
+    @AppStorage(WatchBatteryService.lastBackgroundSampleKey) private var lastSample: Double = 0
 
     var body: some View {
         NavigationStack {
@@ -457,12 +468,28 @@ private struct RefreshSettings: View {
                 } footer: {
                     Text("Preferred interval. watchOS can delay or skip checks. Add Aphelion to your active face for best results.")
                 }
+                Section("Background status") {
+                    statusRow("Watch woke", at: lastWake)
+                    statusRow("Reading saved", at: lastSample)
+                }
             }
             .navigationTitle("Refresh")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+        }
+    }
+
+    private func statusRow(_ title: String, at seconds: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.footnote)
+            if seconds > 0, seconds.isFinite {
+                Text(Date(timeIntervalSince1970: seconds), format: .dateTime.month(.abbreviated).day().hour().minute())
+                    .font(.caption2).foregroundStyle(EclipseTheme.muted)
+            } else {
+                Text("Not yet").font(.caption2).foregroundStyle(EclipseTheme.muted)
             }
         }
     }

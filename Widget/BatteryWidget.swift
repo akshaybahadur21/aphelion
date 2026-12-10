@@ -11,23 +11,26 @@ private struct BatteryProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (FuelArcSnapshot) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : snapshots()[0])
+        completion(context.isPreview ? placeholder(in: context) : snapshot().entries[0])
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<FuelArcSnapshot>) -> Void) {
-        let currentTimeline = snapshots()
-        // The future entry ages the same reading visually. It does not start a
-        // new battery check or request that WidgetKit rebuild the timeline.
-        let entries = context.family == .accessoryCircular ? currentTimeline : Array(currentTimeline.prefix(1))
-        completion(Timeline(entries: entries, policy: .never))
+        let current = snapshot()
+        let entries = context.family == .accessoryCircular ? current.entries : Array(current.entries.prefix(1))
+        // Explicit reloads are still the fast path. If one was deferred or
+        // coalesced, give WidgetKit another chance to pick up the shared cache.
+        // A timeline refresh does not request or fabricate a phone reading.
+        let policy = current.refresh.cacheReloadDate(now: current.entries[0].date)
+            .map { TimelineReloadPolicy.after($0) } ?? .never
+        completion(Timeline(entries: entries, policy: policy))
     }
 
-    private func snapshots() -> [FuelArcSnapshot] {
+    private func snapshot() -> (entries: [FuelArcSnapshot], refresh: WatchFaceRefresh) {
         let now = Date.now
         let defaults = UserDefaults(suiteName: BatteryCache.appGroup)
         let reading = defaults.flatMap { BatteryCache.read(from: $0, now: now) }
         let refresh = WatchFaceRefresh(storedValue: defaults?.string(forKey: WatchFaceRefresh.key))
-        return FuelArcSnapshot.timeline(for: reading, refresh: refresh, now: now)
+        return (FuelArcSnapshot.timeline(for: reading, refresh: refresh, now: now), refresh)
     }
 }
 

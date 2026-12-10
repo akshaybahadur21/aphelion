@@ -60,11 +60,23 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
             // The high-priority path can still be attempted if available.
         }
         #if !targetEnvironment(simulator)
-        // Use the complication's finite priority budget for visible changes
-        // or a queued reply. Context remains available when the budget is empty.
-        if (changed || requestedInBackground), session.isComplicationEnabled,
-           session.remainingComplicationUserInfoTransfers > 0 {
+        switch BackgroundBatteryReply.delivery(
+            faceChanged: changed, requestedInBackground: requestedInBackground,
+            complicationEnabled: session.isComplicationEnabled,
+            priorityTransfersRemaining: session.remainingComplicationUserInfoTransfers
+        ) {
+        case .complication:
             session.transferCurrentComplicationUserInfo(reading.payload)
+        case .queued:
+            // Keep at most the latest durable reply, without touching any
+            // other user-info or high-priority transfers.
+            for transfer in session.outstandingUserInfoTransfers
+            where BackgroundBatteryReply.matches(transfer.userInfo) {
+                transfer.cancel()
+            }
+            session.transferUserInfo(BackgroundBatteryReply.queuedPayload(for: reading))
+        case .contextOnly:
+            break
         }
         #endif
     }

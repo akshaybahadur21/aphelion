@@ -66,6 +66,12 @@ enum WatchFaceRefresh: String, CaseIterable {
         }
     }
 
+    /// WidgetKit may re-read the cache at or after this point. This does not
+    /// wake the phone, make an older reading fresh, or enforce a redraw deadline.
+    func cacheReloadDate(now: Date) -> Date? {
+        minutes.map { now.addingTimeInterval(TimeInterval($0 * 60)) }
+    }
+
     /// A preferred OS wake, never a deadline. Don't postpone an existing request
     /// simply because the user opens or closes the app before its preferred time.
     func preferredDate(now: Date, pending: Date?, pendingMode: Self?) -> Date? {
