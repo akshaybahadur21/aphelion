@@ -108,3 +108,27 @@ extension BatteryRefreshPolicyTests {
         XCTAssertNil(WatchFaceRefresh.off.cacheReloadDate(now: now))
     }
 }
+
+extension BatteryRefreshPolicyTests {
+    func testPairedPhoneGetsExplicitPreferenceIncludingOff() {
+        for mode in WatchFaceRefresh.allCases {
+            XCTAssertEqual(WatchFaceRefresh.companionPreference(mode.companionContext), mode)
+        }
+        XCTAssertNil(WatchFaceRefresh.companionPreference([:]))
+        XCTAssertNil(WatchFaceRefresh.companionPreference(["battery.watchFaceRefresh.v1": "unknown-mode"]))
+        XCTAssertNil(WatchFaceRefresh.companionPreference(["battery.watchFaceRefresh.v1": 15]))
+    }
+
+    func testPhoneSchedulesItsOwnWakeWithoutReplacingPendingWork() {
+        let now = Date(timeIntervalSince1970: 10_000)
+        for mode in WatchFaceRefresh.allCases where mode != .off {
+            XCTAssertEqual(mode.phonePreferredDate(now: now, hasPendingRequest: false, lastSubmittedMode: mode),
+                           now.addingTimeInterval(Double(mode.minutes! * 60)))
+            XCTAssertNil(mode.phonePreferredDate(now: now, hasPendingRequest: true, lastSubmittedMode: mode))
+        }
+        XCTAssertEqual(WatchFaceRefresh.every15Minutes.phonePreferredDate(
+            now: now, hasPendingRequest: true, lastSubmittedMode: .every30Minutes), now.addingTimeInterval(900))
+        XCTAssertNil(WatchFaceRefresh.off.phonePreferredDate(
+            now: now, hasPendingRequest: true, lastSubmittedMode: .every15Minutes))
+    }
+}

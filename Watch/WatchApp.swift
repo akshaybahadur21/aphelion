@@ -15,6 +15,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     private var requestID: UUID?
     private var immediateRequestSent = false
     private var deferredRequestAt: Date?
+    private var publishedPreference: WatchFaceRefresh?
     private let local = UserDefaults.standard
     private let shared = UserDefaults(suiteName: BatteryCache.appGroup)
 
@@ -96,12 +97,10 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
             finish(id, reading: nil, cancelled: true)
             return
         }
-        guard session.isReachable else {
-            // An app-refresh wake doesn't always make live Watch Connectivity
-            // reachable. On open, instead wait briefly for its reachability callback.
-            if pendingTrigger == .backgroundTask { finish(id, reading: nil) }
-            return
-        }
+        // Activation and live reachability can arrive separately. Give a
+        // background wake the same bounded window as a foreground check.
+        // If it never becomes reachable, finish() queues the durable request.
+        guard session.isReachable else { return }
         immediateRequestSent = true
         session.sendMessage([BatteryCache.requestKey: BatteryCache.requestValue], replyHandler: { [weak self] response in
             let reading = BatteryReading(payload: response)
@@ -216,6 +215,18 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    private func publishCompanionPreference(_ mode: WatchFaceRefresh) {
+        guard publishedPreference != mode, WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        do {
+            try session.updateApplicationContext(mode.companionContext)
+            publishedPreference = mode
+        } catch {
+            Self.log.error("Couldn't share the refresh preference with iPhone")
+        }
+    }
+
     func updateWidgetAgeWindow(_ mode: WatchFaceRefresh) {
         #if DEBUG && targetEnvironment(simulator)
         if SimulatorBatterySample.selected != nil { return }
@@ -229,6 +240,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         #if DEBUG && targetEnvironment(simulator)
         if SimulatorBatterySample.selected != nil { return }
         #endif
+        publishCompanionPreference(mode)
         guard mode != .off else {
             // WatchKit has no cancellation call for this request. A previously
             // queued callback is harmless: it sees Off and exits without sampling.
@@ -310,7 +322,11 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
                 if activationState == .activated { self.request(id) }
                 else { self.finish(id, reading: nil) }
             }
-            if activationState == .activated { self.enqueueDeferredRequest() }
+            if activationState == .activated {
+                self.publishedPreference = nil
+                self.publishCompanionPreference(WatchFaceRefresh(storedValue: self.local.string(forKey: WatchFaceRefresh.key)))
+                self.enqueueDeferredRequest()
+            }
         }
     }
 

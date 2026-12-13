@@ -55,6 +55,22 @@ enum WatchFaceRefresh: String, CaseIterable {
     case every15Minutes, every30Minutes, every60Minutes, off
 
     static let key = "aphelion.watch-face-refresh"
+    private static let contextKey = "battery.watchFaceRefresh.v1"
+
+    /// The phone must receive an explicit preference; an older Watch or an
+    /// uninitialized session is not a request to do background work.
+    var companionContext: [String: Any] { [Self.contextKey: rawValue] }
+
+    static func companionPreference(_ context: [String: Any]) -> Self? {
+        (context[contextKey] as? String).flatMap(Self.init(rawValue:))
+    }
+
+    /// Keep a pending iOS wake even after the earliest date has passed. iOS
+    /// may run it later, and replacing it on every app open can postpone it.
+    func phonePreferredDate(now: Date, hasPendingRequest: Bool, lastSubmittedMode: Self?) -> Date? {
+        guard let minutes, !(hasPendingRequest && lastSubmittedMode == self) else { return nil }
+        return now.addingTimeInterval(TimeInterval(minutes * 60))
+    }
     static let defaultValue: Self = .every30Minutes
 
     init(storedValue: String?) {

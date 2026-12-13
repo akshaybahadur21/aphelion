@@ -20,11 +20,14 @@ targets:
       - path: Phone/Assets.xcassets
         buildPhase: resources
       - Sources/AphelionCore/BatteryReading.swift
+      - Sources/AphelionCore/BatteryRefreshPolicy.swift
     info:
       path: Phone/Info.generated.plist
       properties:
         CFBundleDisplayName: Aphelion
         UILaunchScreen: {}
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.akshaybahadur.aphelion.battery-refresh]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.akshaybahadur.aphelion
