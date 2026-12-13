@@ -32,10 +32,10 @@
 
 <p align="center"><img src="docs/aphelion-eclipse-watch-readings.webp" alt="Side-by-side Apple Watch product mockups showing a fresh charging reading at 74 percent and a muted 74 percent reading last seen 12 minutes ago" width="880"><br><em>Product mockups with sample data, not device screenshots.</em></p>
 
-- **Fresh:** The iPhone replies with a new reading. The pale-lavender bolt appears only when the phone reports that it is charging.
-- **Last seen:** When the phone doesn’t answer, Aphelion keeps the previous percentage, shows how old it is, and removes the bolt. A dash means there is no reading yet.
+- **Fresh:** A recent iPhone reading restores the lilac accent, whether it came from tapping Refresh or from an automatic update. The pale-lavender bolt appears only when the fresh sample reports charging.
+- **Last seen:** When there’s no recent sample, Aphelion keeps the previous percentage, shows how old it is, and removes the bolt. A failed check doesn’t turn a still-recent sample gray or make an older one look fresh. A dash means there is no reading yet.
 
-When watchOS grants a scheduled background refresh, Aphelion asks the paired iPhone for a new reading. If the phone can't reply immediately, Aphelion queues a single request. The iPhone samples on delivery and sends the snapshot back, with a regular queued reply when the priority complication path is unavailable. WidgetKit can also re-read the Watch cache on a preferred interval if it misses a redraw request. Neither mechanism guarantees a refresh time. A redraw never changes the original sample timestamp. **Refresh → Background status** shows whether the Watch woke and when it last saved a background reading.
+When watchOS grants a scheduled background refresh, Aphelion asks the paired iPhone for a new reading. If the phone can't reply immediately, Aphelion queues a single request. The iPhone samples on delivery and sends the snapshot back, with a regular queued reply when the priority complication path is unavailable. A fresh sample can restore a gray watch-face arc even when the percentage hasn’t changed. WidgetKit can also re-read the Watch cache on a preferred interval if it misses a redraw request. Neither mechanism guarantees a refresh time. A redraw never changes the original sample timestamp. **Refresh → Background status** shows when watchOS granted a background check and when Aphelion last saved a background reading.
 
 To test without touching the complication, put it on your active face, leave Aphelion, and lock the nearby iPhone. After a background opportunity, look for a newer reading in Smart Stack without tapping the card. See [setup.md](setup.md) for the paired-device check.
 

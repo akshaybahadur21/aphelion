@@ -1,5 +1,18 @@
 import Foundation
 
+enum WatchBatteryAccent: Equatable {
+    case muted, freshSample
+
+    /// The color describes a recent phone sample, regardless of how it arrived.
+    static func receiving(_ reading: BatteryReading, at now: Date) -> Self {
+        reading.canShowCurrent(at: now) ? .freshSample : .muted
+    }
+
+    func isFresh(reading: BatteryReading?, at now: Date) -> Bool {
+        self == .freshSample && (reading?.canShowCurrent(at: now) ?? false)
+    }
+}
+
 enum InAppRefresh: String, CaseIterable {
     case every15Seconds, every30Seconds, onOpenOnly
 
@@ -64,6 +77,20 @@ enum WatchFaceRefresh: String, CaseIterable {
         case .every60Minutes: return 60
         case .off: return nil
         }
+    }
+
+    /// With checks Off, keep the default coloring window for display only.
+    func accentExpires(at measuredAt: Date) -> Date {
+        measuredAt.addingTimeInterval(TimeInterval((minutes ?? Self.defaultValue.minutes ?? 30) * 60))
+    }
+
+    /// Even if the percentage is identical, refresh an expired arc once a new
+    /// sample is cached. Compare against the last reload request, not the last
+    /// sample (foreground polls may keep the cache newer than the displayed arc).
+    func shouldRestoreAccent(lastRequestedSample: Date?, newSample: Date, now: Date) -> Bool {
+        guard accentExpires(at: newSample) > now else { return false }
+        guard let lastRequestedSample else { return true }
+        return accentExpires(at: lastRequestedSample) <= now
     }
 
     /// WidgetKit may re-read the cache at or after this point. This does not

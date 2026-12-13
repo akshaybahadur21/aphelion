@@ -7,7 +7,7 @@ import OSLog
 @MainActor
 final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     @Published private(set) var reading: BatteryReading?
-    @Published private(set) var hasCurrentReply = false
+    @Published private(set) var accent: WatchBatteryAccent = .muted
     @Published private(set) var refreshing = false
     @Published private(set) var unreachable = false
     static let instance = WatchBatteryService()
@@ -23,7 +23,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         #if DEBUG && targetEnvironment(simulator)
         if let sample = SimulatorBatterySample.selected {
             reading = sample.reading()
-            hasCurrentReply = sample.isCurrent
+            accent = sample.isCurrent ? .freshSample : .muted
             unreachable = sample == .empty || sample == .stale
             return
         }
@@ -41,6 +41,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     static let backgroundTaskID = "aphelion.battery-snapshot"
     private static let scheduledDateKey = "aphelion.preferred-wake"
     private static let scheduledModeKey = "aphelion.preferred-wake-mode"
+    private static let lastWidgetRequestSampleKey = "aphelion.widget-request-sample"
     static let lastBackgroundWakeKey = "aphelion.last-background-wake"
     static let lastBackgroundSampleKey = "aphelion.last-background-sample"
     private var pendingTrigger: Trigger?
@@ -67,7 +68,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     private func beginRefresh(id: UUID, trigger: Trigger, completion: (() -> Void)?) -> Bool {
         guard requestID == nil else { return false }
         guard WCSession.isSupported() else {
-            hasCurrentReply = false
+            accent = .muted
             unreachable = true
             return false
         }
@@ -92,7 +93,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         let session = WCSession.default
         guard requestID == id, !immediateRequestSent, session.activationState == .activated else { return }
         guard pendingTrigger == .backgroundTask || isInteractive else {
-            finish(id, reading: nil)
+            finish(id, reading: nil, cancelled: true)
             return
         }
         guard session.isReachable else {
@@ -127,7 +128,8 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
             // WidgetKit to redraw every 15 seconds when its percentage is unchanged.
             receive(newReading, reloadUnchanged: trigger != .foregroundTimer,
                     scheduledReply: trigger == .backgroundTask)
-            hasCurrentReply = isInteractive && reading == newReading
+            // A duplicate may have already arrived via the passive channel.
+            if reading == newReading { accent = WatchBatteryAccent.receiving(newReading, at: .now) }
             unreachable = false
         } else if !cancelled {
             if trigger == .backgroundTask {
@@ -135,7 +137,9 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
                 deferredRequestAt = .now
                 enqueueDeferredRequest()
             } else {
-                hasCurrentReply = false
+                // A failed request must not hide a fresh sample already delivered
+                // while that request was in flight.
+                if !accent.isFresh(reading: reading, at: .now) { accent = .muted }
                 unreachable = true
             }
         }
@@ -144,24 +148,34 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     private func receive(_ newReading: BatteryReading, reloadUnchanged: Bool = true, scheduledReply: Bool = false) {
-        guard newReading.shouldReplace(reading, at: .now) else { return }
+        let now = Date.now
+        guard newReading.shouldReplace(reading, at: now) else { return }
         let faceValueChanged = newReading.changesFaceValue(from: reading)
         reading = newReading
-        // A passive context update is a new snapshot, not proof of a current connection.
-        hasCurrentReply = false
+        accent = WatchBatteryAccent.receiving(newReading, at: now)
+        if accent == .freshSample { unreachable = false }
         BatteryCache.write(newReading, to: local)
         if let shared {
             BatteryCache.write(newReading, to: shared)
             if scheduledReply || WKApplication.shared().applicationState == .background {
                 local.set(newReading.measuredAt.timeIntervalSince1970, forKey: Self.lastBackgroundSampleKey)
             }
-            if reloadUnchanged || faceValueChanged {
-                WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
+            let mode = WatchFaceRefresh(storedValue: shared.string(forKey: WatchFaceRefresh.key))
+            let lastRequestedSample = local.object(forKey: Self.lastWidgetRequestSampleKey) as? Date
+            if reloadUnchanged || faceValueChanged || mode.shouldRestoreAccent(
+                lastRequestedSample: lastRequestedSample, newSample: newReading.measuredAt, now: now
+            ) {
+                reloadBatteryWidgets(sample: newReading)
                 Self.log.info("Saved new shared battery snapshot and requested a widget reload")
             }
         } else {
             Self.log.error("Shared Watch App Group unavailable")
         }
+    }
+
+    private func reloadBatteryWidgets(sample: BatteryReading?) {
+        local.set(sample?.measuredAt, forKey: Self.lastWidgetRequestSampleKey)
+        WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
     }
 
     private func enqueueDeferredRequest() {
@@ -208,7 +222,7 @@ final class WatchBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         #endif
         guard let shared, WatchFaceRefresh(storedValue: shared.string(forKey: WatchFaceRefresh.key)) != mode else { return }
         shared.set(mode.rawValue, forKey: WatchFaceRefresh.key)
-        WidgetCenter.shared.reloadTimelines(ofKind: BatteryCache.widgetKind)
+        reloadBatteryWidgets(sample: BatteryCache.read(from: shared))
     }
 
     func scheduleWatchFaceRefresh(_ mode: WatchFaceRefresh, afterWake: Bool = false) {
@@ -336,7 +350,7 @@ private struct BatteryScreen: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { time in
             let reading = service.reading
-            let current = service.hasCurrentReply && (reading?.canShowCurrent(at: time.date) ?? false)
+            let current = service.accent.isFresh(reading: reading, at: time.date)
             let isCharging = current && reading?.state == .charging
             ScrollView {
                 VStack(spacing: 2) {
