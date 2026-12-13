@@ -65,6 +65,41 @@ final class BatteryRefreshPolicyTests: XCTestCase {
 }
 
 extension BatteryRefreshPolicyTests {
+    func testDeliveredSampleRestoresTheWatchAccentThenAgesOut() throws {
+        let now = Date(timeIntervalSince1970: 10_000)
+        let previous = try XCTUnwrap(BatteryReading(percent: 74, state: .unplugged, measuredAt: now.addingTimeInterval(-31)))
+        let fresh = try XCTUnwrap(BatteryReading(percent: 74, state: .unplugged, measuredAt: now))
+        XCTAssertFalse(WatchBatteryAccent.receiving(previous, at: now).isFresh(reading: previous, at: now))
+        XCTAssertFalse(fresh.changesFaceValue(from: previous))
+        let accent = WatchBatteryAccent.receiving(fresh, at: now)
+        XCTAssertTrue(accent.isFresh(reading: fresh, at: now))
+        XCTAssertFalse(accent.isFresh(reading: fresh, at: now.addingTimeInterval(31)))
+        XCTAssertFalse(WatchBatteryAccent.muted.isFresh(reading: fresh, at: now))
+    }
+
+    func testIdenticalPercentageRenewsAnExpiredFaceAccentWithoutUnneededReloads() throws {
+        let now = Date(timeIntervalSince1970: 10_000)
+        let oldTime = now.addingTimeInterval(-900)
+        let old = try XCTUnwrap(BatteryReading(percent: 74, state: .unplugged, measuredAt: oldTime))
+        let cached = try XCTUnwrap(BatteryReading(percent: 74, state: .unplugged, measuredAt: now.addingTimeInterval(-15)))
+        let fresh = try XCTUnwrap(BatteryReading(percent: 74, state: .unplugged, measuredAt: now))
+        let refresh: WatchFaceRefresh = .every15Minutes
+        XCTAssertFalse(fresh.changesFaceValue(from: cached))
+        XCTAssertNil(FuelArcSnapshot.timeline(for: old, refresh: refresh, now: now)[0].progress)
+        XCTAssertTrue(refresh.shouldRestoreAccent(lastRequestedSample: oldTime, newSample: now, now: now))
+        XCTAssertEqual(FuelArcSnapshot.timeline(for: fresh, refresh: refresh, now: now)[0].progress, 0.74)
+        XCTAssertFalse(refresh.shouldRestoreAccent(lastRequestedSample: now, newSample: now.addingTimeInterval(15),
+                                                  now: now.addingTimeInterval(15)))
+        XCTAssertFalse(refresh.shouldRestoreAccent(lastRequestedSample: nil, newSample: oldTime, now: now))
+        XCTAssertTrue(refresh.shouldRestoreAccent(lastRequestedSample: nil, newSample: now, now: now))
+    }
+
+    func testWatchFaceUsesPreferredAccentWindowEvenWithChecksOff() {
+        let sample = Date(timeIntervalSince1970: 10_000)
+        XCTAssertEqual(WatchFaceRefresh.off.accentExpires(at: sample), sample.addingTimeInterval(1_800))
+        XCTAssertEqual(WatchFaceRefresh.every60Minutes.accentExpires(at: sample), sample.addingTimeInterval(3_600))
+    }
+
     func testWidgetCacheReloadRespectsPreferenceAndOff() {
         let now = Date(timeIntervalSince1970: 1_000)
         XCTAssertEqual(WatchFaceRefresh.every15Minutes.cacheReloadDate(now: now), now.addingTimeInterval(900))

@@ -29,8 +29,7 @@ struct FuelArcSnapshot {
         guard let reading, reading.isPlausible(at: now) else {
             return [Self(date: now, reading: nil, age: .unavailable)]
         }
-        let minutes = refresh.minutes ?? WatchFaceRefresh.defaultValue.minutes ?? 30
-        let lastKnownAt = reading.measuredAt.addingTimeInterval(TimeInterval(minutes * 60))
+        let lastKnownAt = refresh.accentExpires(at: reading.measuredAt)
         guard lastKnownAt > now else {
             return [Self(date: now, reading: reading, age: .lastKnown)]
         }
