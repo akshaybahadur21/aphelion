@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 import WatchConnectivity
+import BackgroundTasks
+import OSLog
 
 @MainActor
 final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
@@ -30,7 +32,28 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
                 Task { @MainActor in self?.sampleAndPublish() }
             })
         }
+        observers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in PhoneBatteryBackgroundRefresh.reconcile() }
+        })
         sampleAndPublish()
+    }
+
+    var hasActiveWatchSession: Bool {
+        WCSession.isSupported() && WCSession.default.activationState == .activated
+    }
+
+    var companionRefreshMode: WatchFaceRefresh? {
+        guard hasActiveWatchSession else { return nil }
+        let session = WCSession.default
+        guard session.isPaired, session.isWatchAppInstalled else { return nil }
+        return WatchFaceRefresh.companionPreference(session.receivedApplicationContext)
+    }
+
+    func publishBackgroundSample() -> Bool {
+        guard let mode = companionRefreshMode, mode != .off else { return false }
+        return sampleAndPublish(requestedInBackground: true)
     }
 
     private func sample() -> BatteryReading? {
@@ -46,16 +69,19 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         return BatteryReading(level: Double(device.batteryLevel), state: state, measuredAt: .now)
     }
 
-    private func sampleAndPublish(requestedInBackground: Bool = false) {
+    @discardableResult
+    private func sampleAndPublish(requestedInBackground: Bool = false) -> Bool {
         reading = sample()
-        guard WCSession.isSupported() else { return }
+        guard WCSession.isSupported() else { return false }
         let session = WCSession.default
         watchReady = session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
-        guard watchReady, let reading else { return }
+        guard watchReady, let reading else { return false }
+        var submitted = false
         let changed = reading.changesFaceValue(from: publishedToWatch)
         do {
             try session.updateApplicationContext(reading.payload)
             publishedToWatch = reading
+            submitted = true
         } catch {
             // The high-priority path can still be attempted if available.
         }
@@ -67,6 +93,7 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
         ) {
         case .complication:
             session.transferCurrentComplicationUserInfo(reading.payload)
+            submitted = true
         case .queued:
             // Keep at most the latest durable reply, without touching any
             // other user-info or high-priority transfers.
@@ -75,18 +102,30 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
                 transfer.cancel()
             }
             session.transferUserInfo(BackgroundBatteryReply.queuedPayload(for: reading))
+            submitted = true
         case .contextOnly:
             break
         }
         #endif
+        return submitted
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in self.sampleAndPublish() }
+        Task { @MainActor in
+            self.sampleAndPublish()
+            PhoneBatteryBackgroundRefresh.reconcile()
+        }
     }
 
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        Task { @MainActor in self.sampleAndPublish() }
+        Task { @MainActor in
+            self.sampleAndPublish()
+            PhoneBatteryBackgroundRefresh.reconcile()
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        Task { @MainActor in PhoneBatteryBackgroundRefresh.reconcile() }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {
@@ -119,10 +158,91 @@ final class PhoneBatteryService: NSObject, ObservableObject, WCSessionDelegate {
     }
 }
 
+/// A second, independent opportunity to sample on iOS even when watchOS
+/// hasn't run its own check. No network, notifications, or fixed interval.
+@MainActor
+private enum PhoneBatteryBackgroundRefresh {
+    private static let identifier = "com.akshaybahadur.aphelion.battery-refresh"
+    private static let modeKey = "aphelion.phone-scheduled-watch-mode"
+    private static let log = Logger(subsystem: "com.akshaybahadur.aphelion", category: "battery-refresh")
+    private static var registered = false
+    private static var revision = 0
+
+    static func register() {
+        #if !targetEnvironment(simulator)
+        registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
+            Task { @MainActor in
+                guard let refresh = task as? BGAppRefreshTask else {
+                    task.setTaskCompleted(success: false)
+                    return
+                }
+                handle(refresh)
+            }
+        }
+        if !registered { log.error("iPhone battery refresh registration failed") }
+        #endif
+    }
+
+    static func reconcile() {
+        guard registered else { return }
+        let service = PhoneBatteryService.instance
+        guard service.hasActiveWatchSession else { return }
+        revision += 1
+        let currentRevision = revision
+        let scheduler = BGTaskScheduler.shared
+        guard let mode = service.companionRefreshMode, mode != .off else {
+            scheduler.cancel(taskRequestWithIdentifier: identifier)
+            UserDefaults.standard.removeObject(forKey: modeKey)
+            return
+        }
+        let requestIdentifier = identifier
+        scheduler.getPendingTaskRequests { requests in
+            let hasPendingRequest = requests.contains { $0.identifier == requestIdentifier }
+            Task { @MainActor in
+                guard revision == currentRevision, service.companionRefreshMode == mode else { return }
+                let lastMode = UserDefaults.standard.string(forKey: modeKey).flatMap(WatchFaceRefresh.init(rawValue:))
+                guard let due = mode.phonePreferredDate(now: .now, hasPendingRequest: hasPendingRequest,
+                                                        lastSubmittedMode: lastMode) else { return }
+                let request = BGAppRefreshTaskRequest(identifier: identifier)
+                request.earliestBeginDate = due
+                do {
+                    try scheduler.submit(request)
+                    UserDefaults.standard.set(mode.rawValue, forKey: modeKey)
+                } catch {
+                    log.error("iOS rejected the preferred battery refresh: \(String(describing: error), privacy: .public)")
+                }
+            }
+        }
+    }
+
+    private static func handle(_ task: BGAppRefreshTask) {
+        let service = PhoneBatteryService.instance
+        // iOS can cold-launch the app for this task. Allow activation to finish
+        // before reading the paired Watch's preference or sending a snapshot.
+        let work = Task { @MainActor in
+            var submitted = false
+            defer {
+                task.expirationHandler = nil
+                task.setTaskCompleted(success: submitted)
+            }
+            for _ in 0..<30 {
+                if service.hasActiveWatchSession || Task.isCancelled { break }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            reconcile()
+            submitted = service.publishBackgroundSample()
+            log.info("iPhone background wake; battery transfer queued: \(submitted)")
+        }
+        task.expirationHandler = { work.cancel() }
+    }
+}
+
 @MainActor
 private final class PhoneLaunchDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        PhoneBatteryBackgroundRefresh.register()
         _ = PhoneBatteryService.instance
         return true
     }
