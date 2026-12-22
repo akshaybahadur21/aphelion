@@ -8,7 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.1.0"
+    DEVELOPMENT_TEAM: 824L4M33YK
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "3"
 targets:
   Aphelion:
@@ -19,12 +20,17 @@ targets:
       - Design/EclipseTheme.swift
       - path: Phone/Assets.xcassets
         buildPhase: resources
+      - path: Phone/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - Sources/AphelionCore/BatteryReading.swift
       - Sources/AphelionCore/BatteryRefreshPolicy.swift
     info:
       path: Phone/Info.generated.plist
       properties:
         CFBundleDisplayName: Aphelion
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.akshaybahadur.aphelion.battery-refresh]
@@ -44,6 +50,8 @@ targets:
       - Sources/AphelionCore/BatteryRefreshPolicy.swift
       - path: Watch/Assets.xcassets
         buildPhase: resources
+      - path: Watch/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - Design/FuelGauge.swift
       - Design/EclipseTheme.swift
       - Sources/AphelionCore/BatteryReading.swift
@@ -51,6 +59,9 @@ targets:
       path: Watch/Info.generated.plist
       properties:
         CFBundleDisplayName: Aphelion
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         WKApplication: true
         CFBundleIconName: $(ASSETCATALOG_COMPILER_APPICON_NAME)
         WKCompanionAppBundleIdentifier: com.akshaybahadur.aphelion
@@ -75,6 +86,8 @@ targets:
     platform: watchOS
     sources:
       - Widget/BatteryWidget.swift
+      - path: Watch/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - Sources/AphelionCore/BatteryRefreshPolicy.swift
       - Sources/AphelionCore/FuelArcSnapshot.swift
       - Design/FuelGauge.swift
@@ -84,6 +97,9 @@ targets:
       path: Widget/Info.generated.plist
       properties:
         CFBundleDisplayName: Aphelion
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
